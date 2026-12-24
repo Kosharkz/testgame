@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f7f5ff"><title>S24 — The Badge Game · Version 0.2</title>
+<meta name="theme-color" content="#09090e"><title>BADGE WAV — WAVS NEVER DIE</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="app-shell">
-<header class="topbar"><a class="brand" href="#" id="brandHome"><span class="brand-mark">S</span><span>S24 <small>THE BADGE GAME</small></span></a><div class="top-actions"><span id="connection" class="connection"><i></i> Local mode</span><button class="icon-btn" id="soundBtn" title="Toggle sound">♫</button></div></header>
+<!-- LOGO: put your logo image at assets/logo.png (a transparent PNG works best). It shows here and on the home screen automatically. -->
+<header class="topbar"><a class="brand" href="#" id="brandHome"><img class="brand-logo" id="brandLogo" src="assets/logo.png" alt="" onload="this.style.display='block';document.getElementById('brandMark').style.display='none'" onerror="this.remove()"><span class="brand-mark" id="brandMark">W</span><span>BADGE WAV <small>WAVS NEVER DIE</small></span></a><div class="top-actions"><span id="connection" class="connection"><i></i> Local mode</span><button class="icon-btn" id="soundBtn" title="Toggle sound">♫</button></div></header>
 <main id="app" class="main"></main>
 <footer>UNOFFICIAL FAN-MADE TRIPLES-INSPIRED PARTY GAME · NOT AFFILIATED WITH MODHAUS</footer>
 </div>
