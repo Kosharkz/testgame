@@ -204,3 +204,22 @@ body{background:#101012}
 .guess-grid .choice{padding:10px 4px;font-size:12px}.choice:disabled{opacity:.3}
 .zoom{width:220px;height:220px;margin:auto;overflow:hidden;border-radius:6px}.zoom img{width:100%;height:100%;object-fit:cover}
 .scroll{overflow-x:auto}.dle{width:100%;border-collapse:collapse;font-size:12px}.dle td,.dle th{border:1px solid #2c2c31;padding:6px}.dle .hit{background:#d8ff4f;color:#101012}
+.vote-pic{display:block;width:72px;height:72px;border-radius:50%;margin:0 auto 6px;object-fit:cover}
+.objekts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:360px;margin:auto}
+.objekts button{aspect-ratio:3/4;border-radius:6px;background:#d8ff4f;color:#101012;font-weight:800;font-size:11px;padding:0;overflow:hidden}.objekts img{width:100%;height:100%;object-fit:cover}
+.rulebook{margin-top:18px}.rulebook details{border-top:1px solid #2c2c31;padding:12px 0}.rulebook summary{cursor:pointer;font-weight:700}.rulebook summary small{display:block;color:var(--muted);font-weight:400;font-size:12px}.rulebook li{margin:5px 0;font-size:14px}
+.chat{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.chat[hidden],.chat-panel[hidden]{display:none}
+.chat-panel{width:min(320px,calc(100vw - 24px));background:#17171a;border:1px solid #3a3a40;border-radius:8px;padding:10px}
+.chat-list{height:min(260px,40vh);overflow-y:auto;font-size:13px;overflow-wrap:anywhere}.chat-list p{margin:0 0 7px}.chat-list .me b{color:#d8ff4f}
+.chat form{display:flex;gap:6px}.chat input{flex:1;min-width:0;background:#101012;color:#f4f1ea;border:1px solid #3a3a40;border-radius:6px;padding:8px;font-size:16px}
+footer{padding-bottom:80px}
+.menu{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.rulebook{margin-bottom:16px}#soundCheck button{margin:0 4px 6px 0}
+
+/* full-width layout */
+.app-shell{max-width:none;width:100%;padding:0 clamp(14px,3vw,56px)}
+.member-grid{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}
+.lobby-panel{max-width:none}.game-stage.wide{max-width:1200px}
+.home-wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.home-wide .menu{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 18px}
+@media(max-width:860px){.home-wide{grid-template-columns:1fr}.member-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
