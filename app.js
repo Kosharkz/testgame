@@ -3,12 +3,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebas
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import { getDatabase, ref, set, get, update, onValue, runTransaction, onDisconnect, remove, push } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 
-import { guessGames, loadSongs, playClip, findVoices } from "./games.js";
+import { guessGames, loadBsides, loadSongs, playClip, findVoices, lyricStatus } from "./games.js";
+import { candyGame } from "./candy.js";
 import { updateChat, hideChat } from "./chat.js";
 import "./bgm.js";
 const $=s=>document.querySelector(s), app=$("#app");
 const members=Array.from({length:24},(_,i)=>({id:i+1,name:`S${i+1}`,img:`assets/s${i+1}.jpg`}));
-const seasons=[["Season",["Bridge Crossing","Chest Finding","Shovel Flag","Horror","Logic Math","tripleS Quiz","Zoomed In","Member-dle","One-Second Song","Whose Voice?","S Number Rush","Dimension Sort","Unit Impostor","Haus Elder","Grand Gravity","Objekt Match"]]];
+const seasons=[["Season",["Bridge Crossing","Chest Finding","Shovel Flag","Horror","Logic Math","tripleS Quiz","Zoomed In","Member-dle","One-Second Song","Whose Voice?","S Number Rush","Dimension Sort","Unit Impostor","Haus Elder","Grand Gravity","Objekt Match","Girl Group Quiz","Nonsense Quiz","Badge Vault","Guess the Lyrics","What Comes Next","Candy Tracing"]]];
 const badgeCatalog=[{id:"welcome",name:"Welcome Badge",icon:"🌸",desc:"For joining a room."},{id:"bridge",name:"Bridge Badge",icon:"🌉",desc:"Win Bridge Crossing."},...seasons.flatMap((s,si)=>s[1].map((g,gi)=>({id:`s${si+1}g${gi+1}`,name:`${g} Badge`,icon:["🧭","🗝️","🚩","👻","🧠","🏆","⭐"][gi%7],desc:`Win ${g}.`})))];
 badgeCatalog.push({id:"s1g3mvp",name:"Shovel Flag MVP Badge",icon:"⭐",desc:"Dig up the winning flag for your team."},{id:"bonus",name:"Surprise Badge",icon:"🎁",desc:"A surprise bonus for sitting a round out."});
 let profile=JSON.parse(localStorage.getItem("s24_profile")||"null"), selected=1, db=null, auth=null, user=null, roomId=null, roomData=null, roomUnsub=null, isHost=false, solo=false, activeGame=null, sound=true;
@@ -73,13 +74,21 @@ function setupScreen(mode,code){
   };
 }
 function startSolo(){solo=true;roomId=null;roomData={players:{local:{name:profile.name,member:profile.member,badges:profile.badges.length}},status:"lobby"};lobby(true)}
+async function practice(id){
+  if(!db||!user)return toast("You're offline. Check your connection and try again.");
+  ensureProfile();
+  const code="P"+Math.random().toString(36).slice(2,7).toUpperCase(),me={uid:user.uid,name:profile.name||"Player",member:profile.member||1,ready:true,joinedAt:now(),badges:0};
+  try{await set(ref(db,`rooms/${code}`),{code,host:user.uid,status:"playing",season:1,lineup:[id],players:{[user.uid]:me},game:makeIntro(0,[id]),createdAt:Date.now()});
+    roomId=code;isHost=true;solo=false;onDisconnect(ref(db,`rooms/${code}/players/${user.uid}`)).remove();listenRoom();
+  }catch(e){console.error(e);toast("Could not start the game.")}
+}
 function howToPlay(){
   app.dataset.screen="rules";
-  const need={3:" · 2 or more players",9:" · needs voice clips",14:" · 3 or more players"};
-  app.innerHTML=`${shellBack()}<section class="panel rulebook"><h2 class="section-title">How to play</h2><p class="sub">Create a room, get everyone ready, and the host starts. Up to 8 games are drawn at random. Most badges at the end wins. Tap a game for its rules.</p>${GAMES.map((g,i)=>i===2?"":`<details><summary>${g.icon} ${g.name}<small>${g.mode}${need[i]||""}</small></summary><ul>${g.how.map(t=>`<li>${t}</li>`).join("")}</ul></details>`).join("")}</section><section class="panel rulebook"><h2 class="section-title">Sound check</h2><div id="soundCheck" class="sub">Checking music…</div></section>`;
-  bindBack();
-  Promise.all([loadSongs(),findVoices()]).then(([songs,voices])=>{const box=$("#soundCheck");if(!box)return;
-    box.innerHTML=`<p>${songs.length} songs ready (4 needed). ${voices.length} voice clips found (5 needed).</p>${songs.map(x=>`<button class="btn ghost small" data-url="${x.url}">▶ ${esc(x.title)} · ${x.own?"your file":"online preview"}</button>`).join(" ")}`;
+  const need={3:" · 2 or more players",9:" · needs voice clips",14:" · 3 or more players",19:" · needs lyrics.js",20:" · needs lyrics.js"};
+  app.innerHTML=`${shellBack()}<section class="panel rulebook"><h2 class="section-title">How to play</h2><p class="sub">Create a room, get everyone ready, and the host starts. The host picks 8, 12 or 16 games, drawn at random. Most badges at the end wins. Tap a game for its rules.</p>${GAMES.map((g,i)=>i===2?"":`<details><summary>${g.icon} ${g.name} ${[2,3,9,14].includes(i)?"":`<button class="btn soft small" data-try="${i}">▶ Play</button>`}<small>${g.mode}${need[i]||""}</small></summary><ul>${g.how.map(t=>`<li>${t}</li>`).join("")}</ul></details>`).join("")}</section><section class="panel rulebook"><h2 class="section-title">Sound check</h2><div id="soundCheck" class="sub">Checking music…</div></section>`;
+  bindBack();app.querySelectorAll("[data-try]").forEach(b=>b.onclick=e=>{e.preventDefault();practice(+b.dataset.try)});
+  Promise.all([loadSongs(),findVoices(),lyricStatus()]).then(([songs,voices,ly])=>{const box=$("#soundCheck");if(!box)return;
+    box.innerHTML=`<p>${songs.length} songs ready (4 needed). ${voices.length} voice clips found (5 needed).</p><p>lyrics.js: ${ly.songs} songs. Guess the Lyrics ${ly.guess?"ready":"needs 4 songs"}; What Comes Next ${ly.next?"ready":"needs more lines"}.</p>${songs.map(x=>`<button class="btn ghost small" data-url="${x.url}">▶ ${esc(x.title)} · ${x.own?"your file":"online preview"}</button>`).join(" ")}`;
     box.querySelectorAll("[data-url]").forEach(b=>b.onclick=()=>playClip(b.dataset.url,3));});
 }
 async function loadBoard(){
@@ -87,7 +96,7 @@ async function loadBoard(){
   try{
     if(!db)throw new Error("offline");
     const all=Object.values((await get(ref(db,"leaderboard"))).val()||{});
-    const table=(title,key,other)=>`<h3>${title}</h3><div class="result-list">${[...all].sort((a,b)=>(b[key]||0)-(a[key]||0)||(b[other]||0)-(a[other]||0)).slice(0,10).map((p,i)=>`<div class="result-row ${i?"":"win"}"><span class="leader-rank">${i+1}</span><img class="mini-av" src="${memberImg(p.member)}" alt=""><strong>${esc(p.name||"Player")}</strong><small>${p[key]||0} ${key}</small></div>`).join("")}</div>`;
+    const table=(title,key,other)=>`<div><h3>${title}</h3><div class="result-list">${[...all].sort((a,b)=>(b[key]||0)-(a[key]||0)||(b[other]||0)-(a[other]||0)).slice(0,10).map((p,i)=>`<div class="result-row ${i?"":"win"}"><span class="leader-rank">${i+1}</span><img class="mini-av" src="${memberImg(p.member)}" alt=""><strong>${esc(p.name||"Player")}</strong><small>${p[key]||0} ${key}</small></div>`).join("")}</div></div>`;
     box.innerHTML=all.length?table("Most wins","wins","badges")+table("Most badges","badges","wins"):"No results yet. Play a game with a friend.";
   }catch(e){console.error(e);box.textContent="The leaderboard could not load. Check your connection and database rules."}
 }
@@ -156,6 +165,13 @@ function restoreMe(partial){
   onDisconnect(r).remove();
   update(r,myRecord).catch(e=>console.error(e));
 }
+let scared="";
+function jumpscare(g){
+  if(!g||g.phase!=="play"||scared===g.key||!Object.values(g.log||{}).some(e=>e.ghost&&e.uid===user.uid))return;
+  scared=g.key;
+  const d=document.createElement("div");d.className="scare";d.textContent="👹";document.body.append(d);setTimeout(()=>d.remove(),1400);
+  try{const c=new AudioContext(),o=c.createOscillator(),v=c.createGain();o.type="sawtooth";o.frequency.setValueAtTime(900,c.currentTime);o.frequency.exponentialRampToValueAtTime(120,c.currentTime+.8);v.gain.value=.25;o.connect(v).connect(c.destination);o.start();o.stop(c.currentTime+.8);o.onended=()=>c.close()}catch(e){}
+}
 function sendChat(text){
   if(!db||!user||!roomId)return;
   push(ref(db,`rooms/${roomId}/chat`),{uid:user.uid,name:profile.name,text:text.slice(0,200),at:Date.now()+serverOffset}).catch(e=>{console.error(e);toast("Could not send the message.")});
@@ -172,6 +188,7 @@ function listenRoom(){
     if(mineNow?.uid)myRecord=mineNow;
     for(const [id,p] of Object.entries(roomData.players||{}))if(!p.uid)delete roomData.players[id];
     updateChat(roomData.chat,user.uid,sendChat);
+    jumpscare(roomData.game);
     if(!mineNow?.uid&&myRecord)setTimeout(()=>restoreMe(mineNow),0);
     isHost=roomData.host===user?.uid;
     if(previousHostState!==isHost&&app.dataset.screen==="lobby"){
@@ -202,7 +219,7 @@ function lobby(isSolo){
       <div id="lobbyPlayers" class="lobby-player-list">${isSolo?`<span class="player-chip">You · S${profile.member}</span>`:"Waiting for players…"}</div>
       ${isSolo?"":`<div class="lobby-actions"><button class="btn soft" id="readyToggle">Ready up</button><button class="btn ghost" id="copyCode">Copy room code</button></div>`}
     </div>
-    ${isSolo?"":`<div class="lobby-section"><div class="lobby-heading"><h2 class="section-title">Start</h2></div><div id="hostControls" class="host-controls ${isHost?"":"hidden"}"><button class="btn primary" id="startSeason" disabled>Start game →</button></div><p id="hostHint" class="sub lobby-hint">${isHost?"Start when everyone is ready.":"Waiting for the host to start."}</p></div>
+    ${isSolo?"":`<div class="lobby-section"><div class="lobby-heading"><h2 class="section-title">Start</h2></div><div id="hostControls" class="host-controls ${isHost?"":"hidden"}"><label class="sub">Games <select id="gameCount"><option>8</option><option>12</option><option>16</option></select></label><button class="btn primary" id="startSeason" disabled>Start game →</button></div><p id="hostHint" class="sub lobby-hint">${isHost?"Start when everyone is ready.":"Waiting for the host to start."}</p></div>
     <div class="lobby-section"><div class="lobby-heading"><h2 class="section-title">Room leaderboard</h2><span class="sub compact">Badges collected</span></div><div id="roomLeaderboard" class="leaderboard"></div></div>`}
     ${isSolo?`<button class="btn primary" id="startSeason">Start solo practice →</button>`:""}
   </section>`;
@@ -275,9 +292,10 @@ async function beginSeason(){
   const allReady=players.length>=1&&players.every(p=>p.ready);
   
   if(!allReady)return toast("Everyone must be ready before starting.");
-  const [songs,voices]=await Promise.all([loadSongs(),findVoices()]);
-  const pool=[0,1,4,5,6,7,10,11,12,13,15];if(players.length>2)pool.push(14);if(players.length>1)pool.push(3);if(songs.length>=4)pool.push(8);if(voices.length>=5)pool.push(9);
-  const lineup=shuffle(pool).slice(0,8);
+  const count=+$("#gameCount")?.value||8;
+  const [songs,voices,ly]=await Promise.all([loadBsides(),findVoices(),lyricStatus()]);
+  const pool=[0,1,4,5,6,7,10,11,12,13,15,16,17,18,21];if(ly.guess)pool.push(19);if(ly.next)pool.push(20);if(players.length>2)pool.push(14);if(players.length>1)pool.push(3);if(songs.length>=4)pool.push(8);if(voices.length>=5)pool.push(9);
+  const lineup=shuffle(pool).slice(0,count);
   await update(ref(db,`rooms/${roomId}`),{status:"playing",season:1,gameIndex:0,run:(roomData.run||0)+1,history:null,lineup,game:makeIntro(0,lineup)});
   renderRoomGame();
 }
@@ -336,7 +354,7 @@ const watchBanner=`👀 You are sitting this round out. Enjoy the show!`;
 function makeIntro(gi,lineup=roomData.lineup){return{id:lineup[gi],key:`g${gi}_${Date.now()}`,si:0,gi,phase:"intro"}}
 async function beginGame(){
   const g=roomData?.game;if(!isHost||!g||g.phase!=="intro")return;
-  const s=await GAMES[g.id].setup(playersList());
+  let s;try{s=await GAMES[g.id].setup(playersList())}catch(e){console.error(e);return toast(e.message)}
   const patch={phase:"play",startedAt:now(),cfg:s.cfg,secret:s.secret,sub:s.sub||null,endsAt:s.secs?now()+s.secs*1000:null,log:null,draft:null,result:null};
   const upd={};Object.entries(patch).forEach(([k,v])=>upd["game/"+k]=v);
   await hostWrite(upd);
@@ -504,7 +522,7 @@ const GAMES=[
  }},
 /* ===== 2. CHEST FINDING — duos on one big shared board, find the BADGE chest ===== */
 {icon:"🎁",mode:"Everyone for themselves",
- how:["Everyone searches one big board of chests.","ONE chest hides the badge 🏅. Find it first to win 2 badges.","Trap chests 💣 freeze you for 4 seconds."],
+ how:["Everyone searches one big board of chests.","ONE chest hides the badge 🏅. Find it first to win 3 badges.","Trap chests 💣 freeze you for 4 seconds."],
  init:()=>({}),
  setup(ps){const{duos,sit}=makeDuos(ps),n=duos.length*2,total=Math.min(64,Math.max(16,8*n)),idx=shuffle([...Array(total).keys()]),traps=Math.max(2,Math.round(total/8));
   return{secs:Math.max(60,Math.round(total*3)),cfg:{n:total,cols:total<=16?4:total<=32?6:8,duos,sit},secret:{key:idx[0],traps:idx.slice(1,1+traps)}}},
@@ -522,9 +540,9 @@ const GAMES=[
  resolve(g,ps){
   const k=g.secret.key,finders=ps.map(p=>({p,ts:(playOf(p.uid)?.opens||{})[k]})).filter(x=>x.ts!=null).sort((a,b)=>a.ts-b.ts),w=finders[0]?.p;
   const duos=arr(g.cfg.duos).map(arr),wd=w?duos.find(d=>d.includes(w.uid)):null,aw={};
-  if(w){wd.forEach(u=>aw[u]=1);aw[w.uid]=2}
+  if(w)aw[w.uid]=3
   const lines=[];
-  if(wd)[w.uid,...wd.filter(u=>u!==w.uid)].filter(u=>pOf(u)).forEach(u=>lines.push(mkLine(pOf(u),u===w.uid?"Found the badge chest · 2 badges":"Partner of the finder · 1 badge")));
+  if(wd)[w.uid,...wd.filter(u=>u!==w.uid)].filter(u=>pOf(u)).forEach(u=>lines.push(mkLine(pOf(u),u===w.uid?"Found the badge chest · 3 badges":"Partner of the finder · 1 badge")));
   duos.forEach(d=>{if(d!==wd)d.filter(u=>pOf(u)).forEach(u=>lines.push(mkLine(pOf(u),`${ent(playOf(u)?.opens).length} chests opened`)))});
   if(g.cfg.sit&&pOf(g.cfg.sit))lines.push(mkLine(pOf(g.cfg.sit),"Sat this round out"));
   return finish(w?`${w.name} found the badge chest !`:"Time's up! Nobody found the badge chest.",aw,lines,{bonus:g.cfg.sit||null});
@@ -584,7 +602,7 @@ const GAMES=[
  }},
 /* ===== 4. HORROR — duos take turns in one haunted hallway ===== */
 {icon:"👻",mode:"Turn by turn",
- how:["One haunted hallway. Take turns opening a door, 20 seconds each.","A safe door shows how many ghosts touch it.","Open a ghost door and you are out. The last one standing wins 1 badge."],
+ how:["One haunted hallway. Take turns opening a door, 20 seconds each.","A safe door shows how many ghosts touch it.","Open a ghost door and you are out. The last three standing win 3, 2 and 1 badges."],
  init:()=>({}),
  setup(ps){
   const{duos,sit}=makeDuos(ps),n=duos.length*2,D=Math.max(12,n*4),G=Math.max(3,n-1);
@@ -609,10 +627,11 @@ const GAMES=[
  },
  resolve(g,ps){
   const st=horrorState(g),win=st.aliveSides.length===1?st.sides[st.aliveSides[0]].filter(u=>pOf(u)):[],aw={};
-  win.forEach(u=>aw[u]=1);
+  
   const elim=st.log.filter(e=>e.ghost).map(e=>e.uid).reverse(),order=[...win,...elim,...ps.map(p=>p.uid)].filter((u,i,a)=>pOf(u)&&a.indexOf(u)===i&&g.cfg.sit!==u);
+  Object.assign(aw,top3(order.map(pOf),()=>true));
   const names=win.map(nameOf).join(" & ");
-  const lines=order.map(u=>mkLine(pOf(u),win.includes(u)?"Last one standing 👻 · 1 badge":st.out[u]?"Caught by a ghost":"Still alive"));
+  const lines=order.map(u=>mkLine(pOf(u), (st.out[u]?"Caught by a ghost":"Survived 👻")+(aw[u]?` · ${aw[u]} 🏅`:"")));
   if(g.cfg.sit&&pOf(g.cfg.sit))lines.push(mkLine(pOf(g.cfg.sit),"Sat this round out"));
   return finish(win.length?(win.length>1?`${names} survive!`:`${names} is the last one standing!`):"The ghosts won this round.",aw,lines,{bonus:g.cfg.sit||null});
  }},
@@ -655,14 +674,13 @@ const GAMES=[
  host(g,ps){const n=arr(g.cfg.questions).length;if((ps.length&&ps.every(p=>ent(playOf(p.uid)?.ans).length>=n))||timeUp(g))resolveNow()},
  resolve(g,ps){
   const ht=p=>quizHeight(g,playOf(p.uid)),last=p=>playOf(p.uid)?.last||Infinity;
-  const sorted=[...ps].sort((a,b)=>ht(b)-ht(a)||last(a)-last(b)),w=sorted[0]&&ht(sorted[0])>0?sorted[0]:null,aw={};
-  if(w)aw[w.uid]=1;
-  return finish(w?`${w.name} climbed the highest!`:"Nobody climbed the tower.",aw,sorted.map(p=>mkLine(p,`${ht(p)} floors${aw[p.uid]?" · 1 badge":""}`)));
+  const sorted=[...ps].sort((a,b)=>ht(b)-ht(a)||last(a)-last(b)),w=sorted[0]&&ht(sorted[0])>0?sorted[0]:null,aw=top3(sorted,p=>ht(p)>0);
+  return finish(w?`${w.name} climbed the highest!`:"Nobody climbed the tower.",aw,sorted.map(p=>mkLine(p,`${ht(p)} floors${aw[p.uid]?` · ${aw[p.uid]} 🏅`:""}`)));
  }}
 ];
 
 const G=guessGames({app,arr,ent,esc,shuffle,now,playOf,myWrite,memberImg,finish,mkLine,top3,timeUp,resolveNow,uid:()=>user.uid,gs:()=>gs,later:rerenderLater});
-GAMES.push(G.zoom,G.info,G.song,G.voice,G.number,G.dimension,G.unit,G.elder,G.gravity,G.objekt);
+GAMES.push(G.zoom,G.info,G.song,G.voice,G.number,G.dimension,G.unit,G.elder,G.gravity,G.objekt,G.gg,G.nonsense,G.vault,G.lyric,G.next,candyGame({app,arr,playOf,myWrite,finish,mkLine,top3,timeUp,resolveNow,now,uid:()=>user.uid,gs:()=>gs}));
 ["Bridge Crossing","Chest Finding","Shovel Flag","Horror","Logic Math","tripleS Quiz"].forEach((n,i)=>GAMES[i].name=n);
 
 /* ---------- player actions ---------- */
