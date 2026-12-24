@@ -191,3 +191,16 @@ button.pool-card:hover:not(:disabled){border-color:#7cf3ff;background:#1b1d2e}
 @keyframes fall{0%{transform:translateY(-20px) rotate(0)}100%{transform:translateY(640px) rotate(540deg)}}
 @media(max-width:600px){.hero-logo{height:64px}.champ img{width:120px;height:120px}}
 .champs{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;position:relative;z-index:2}
+/* v0.5: flat, editorial look */
+body{background:#101012}
+.hero h1,.champ h2{background:none;color:#f4f1ea;filter:none}
+.panel,.game-box{background:#17171a;box-shadow:none;border:1px solid #2c2c31;border-radius:8px}
+.btn,.choice,.action-card,.lobby-player,.leader-row,.team-card,.result-row,.stat,.badge-card,.math-q,.field input,.door,.chest,.glass,.dig{border-radius:6px;box-shadow:none}
+.btn.primary{background:#f4f1ea;color:#101012;box-shadow:none}
+.brand-mark,.badge-icon,.progress span,.progress.tower span{background:#d8ff4f}
+.eyebrow,.room-code,.wavs{color:#d8ff4f;text-shadow:none}
+.champion{background:#17171a;border-radius:8px}.champ img{animation:none;box-shadow:none;background:none;border-color:#d8ff4f}
+.guess-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin:16px 0}
+.guess-grid .choice{padding:10px 4px;font-size:12px}.choice:disabled{opacity:.3}
+.zoom{width:220px;height:220px;margin:auto;overflow:hidden;border-radius:6px}.zoom img{width:100%;height:100%;object-fit:cover}
+.scroll{overflow-x:auto}.dle{width:100%;border-collapse:collapse;font-size:12px}.dle td,.dle th{border:1px solid #2c2c31;padding:6px}.dle .hit{background:#d8ff4f;color:#101012}

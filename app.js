@@ -3,13 +3,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebas
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import { getDatabase, ref, set, get, update, onValue, runTransaction, onDisconnect, remove } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 
+import { guessGames, loadSongs, playClip, findVoices } from "./games.js";
 const $=s=>document.querySelector(s), app=$("#app");
 const members=Array.from({length:24},(_,i)=>({id:i+1,name:`S${i+1}`,img:`assets/s${i+1}.jpg`}));
-const seasons=[
-["Season 1",["Bridge Crossing","Chest Finding","Shovel Flag","Horror","Logic Math","tripleS Quiz"]],
-["Season 2",["Mud Racing","Solve the Hint","Physical Games: Mini-games + Impostor","Fill Up the Water Tank","Quiz","One Question, Two Choices","Count the Money"]],
-["Season 3",["Racing in the Water","Find the Code","Squid Game","Russian Roulette","K-pop Music Quiz","Wind Racing, Chicken Sumo & Tug of War","Obstacle Race & Key Chest"]]
-];
+const seasons=[["Season",["Bridge Crossing","Chest Finding","Shovel Flag","Horror","Logic Math","tripleS Quiz","Zoomed In","Member-dle","One-Second Song","Whose Voice?","S Number Rush"]]];
 const badgeCatalog=[{id:"welcome",name:"Welcome Badge",icon:"🌸",desc:"For joining a room."},{id:"bridge",name:"Bridge Badge",icon:"🌉",desc:"Win Bridge Crossing."},...seasons.flatMap((s,si)=>s[1].map((g,gi)=>({id:`s${si+1}g${gi+1}`,name:`${g} Badge`,icon:["🧭","🗝️","🚩","👻","🧠","🏆","⭐"][gi%7],desc:`Win ${g}.`})))];
 badgeCatalog.push({id:"s1g3mvp",name:"Shovel Flag MVP Badge",icon:"⭐",desc:"Dig up the winning flag for your team."},{id:"bonus",name:"Surprise Badge",icon:"🎁",desc:"A surprise bonus for sitting a round out."});
 let profile=JSON.parse(localStorage.getItem("s24_profile")||"null"), selected=1, db=null, auth=null, user=null, roomId=null, roomData=null, roomUnsub=null, isHost=false, solo=false, activeGame=null, sound=true;
@@ -74,8 +71,8 @@ function setupScreen(mode,code){
   };
 }
 function startSolo(){solo=true;roomId=null;roomData={players:{local:{name:profile.name,member:profile.member,badges:profile.badges.length}},status:"lobby"};lobby(true)}
-function home(){stopSetupWatch();ensureProfile();app.innerHTML=`<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>Welcome to<br>BADGE WAV</h1><p>Collect badges, beat your friends and become the ultimate WAV. You will pick your member and nickname when you create or join a room.</p></div><img class="hero-logo" src="assets/logo.gif" alt="" onerror="this.remove()"></div><div class="home-grid"><section class="panel"><h2 class="section-title">Let's play</h2><p class="sub">Start a new competition or join your friends.</p><div class="action-grid"><button class="action-card" id="createRoom"><span class="emoji">✦</span><strong>Create room</strong><small>Host a multiplayer game</small></button><button class="action-card" id="joinRoom"><span class="emoji">⌁</span><strong>Join room</strong><small>Enter a room code</small></button><button class="action-card" id="soloPlay"><span class="emoji">♟</span><strong>Solo play</strong><small>Play with computer opponents</small></button><button class="action-card" id="myBadges"><span class="emoji">🏅</span><strong>My badges</strong><small>${points()} badges collected</small></button></div></section><section class="panel"><h2 class="section-title">Your profile</h2><div class="welcome-badge"><div class="badge-icon">✦</div><div><strong>${profile.name?esc(profile.name):"New player"}</strong><small>Member and nickname are chosen per room</small></div></div><div class="stats"><div class="stat"><b>${points()}</b><small>Total badges</small></div><div class="stat"><b>${profile.missions.length}</b><small>Missions done</small></div></div><p class="sub" style="margin-top:18px">Your welcome badge is waiting in your collection.</p></section></div><div class="hero" style="margin-top:35px"><div><div class="eyebrow">THE COMPETITION</div><h2 style="font:700 29px 'Space Grotesk';margin:8px 0">Explore the seasons</h2><p>Play each challenge and earn its badge.</p></div><button class="btn soft" id="allGames">View all games →</button></div><div class="season-list">${seasons.map((s,i)=>`<article class="season-card"><div class="season-art">${["🌉","🏁","🦑"][i]}</div><h3>${s[0]}</h3><p>${s[1].length} games · ${s[1].length} possible game badges</p><button class="btn ghost" data-season="${i}">Explore season →</button></article>`).join("")}</div>`;
-$("#createRoom").onclick=createRoom;$("#joinRoom").onclick=joinRoom;$("#soloPlay").onclick=()=>setupScreen("solo");$("#myBadges").onclick=badges;$("#allGames").onclick=()=>games();app.querySelectorAll("[data-season]").forEach(b=>b.onclick=()=>games(+b.dataset.season))}
+function home(){stopSetupWatch();ensureProfile();app.innerHTML=`<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>Welcome to<br>BADGE WAV</h1><p>Collect badges, beat your friends and become the ultimate WAV. You will pick your member and nickname when you create or join a room.</p></div><img class="hero-logo" src="assets/logo.png" alt="" onerror="this.remove()"></div><div class="home-grid"><section class="panel"><h2 class="section-title">Let's play</h2><p class="sub">Start a new competition or join your friends.</p><div class="action-grid"><button class="action-card" id="createRoom"><span class="emoji">✦</span><strong>Create room</strong><small>Host a multiplayer game</small></button><button class="action-card" id="joinRoom"><span class="emoji">⌁</span><strong>Join room</strong><small>Enter a room code</small></button><button class="action-card" id="soloPlay"><span class="emoji">♟</span><strong>Solo play</strong><small>A room just for you</small></button><button class="action-card" id="myBadges"><span class="emoji">🏅</span><strong>My badges</strong><small>${points()} badges collected</small></button></div></section><section class="panel"><h2 class="section-title">Your profile</h2><div class="welcome-badge"><div class="badge-icon">✦</div><div><strong>${profile.name?esc(profile.name):"New player"}</strong><small>Member and nickname are chosen per room</small></div></div><div class="stats"><div class="stat"><b>${points()}</b><small>Total badges</small></div><div class="stat"><b>${profile.missions.length}</b><small>Missions done</small></div></div><p class="sub" style="margin-top:18px">Your welcome badge is waiting in your collection.</p></section></div>`;
+$("#createRoom").onclick=createRoom;$("#joinRoom").onclick=joinRoom;$("#soloPlay").onclick=createRoom;$("#myBadges").onclick=badges;}
 function badges(){app.innerHTML=`${shellBack()}<div class="hero"><div><div class="eyebrow">YOUR COLLECTION</div><h1>My badges.</h1><p>${points()} badges collected. Every badge tells a story.</p></div></div><section class="panel"><div class="badge-grid">${badgeCatalog.map(b=>{const got=profile.badges.includes(b.id);return `<div class="badge-card ${got?"":"locked"}"><div class="badge-art">${got?b.icon:"🔒"}</div><strong>${got?b.name:"???"}</strong><small>${got?b.desc:"Not unlocked yet"}</small></div>`}).join("")}</div><p class="sub" style="margin:18px 0 0">Hidden badges and private missions will be added to your collection as their conditions are met.</p><button class="btn ghost" id="resetBadges" style="margin-top:14px">Reset my badges (for testing)</button></section>`;bindBack();$("#resetBadges").onclick=()=>{if(!confirm("Reset your badges back to just the Welcome Badge? This is for testing."))return;profile.badges=["welcome"];save();toast("Badges reset.");badges()}}
 function games(si=null){app.innerHTML=`${shellBack()}<div class="hero"><div><div class="eyebrow">GAME LIBRARY</div><h1>${si===null?"All seasons":seasons[si][0]}.</h1><p>Choose a challenge. Each game has its own winning condition and badge.</p></div></div>${seasons.map((s,i)=>si!==null&&si!==i?"":`<section class="panel" style="margin-bottom:16px"><h2 class="section-title">${s[0]}</h2><p class="sub">${s[1].length} challenges</p><div class="game-list">${s[1].map((g,j)=>`<div class="game-row"><div class="game-num">${String(j+1).padStart(2,"0")}</div><div style="flex:1"><strong>${g}</strong><small>${profile.badges.includes(`s${i+1}g${j+1}`)?"Badge earned":"Badge available"}</small></div><button class="btn soft" data-play="${i}-${j}">Play</button></div>`).join("")}</div></section>`).join("")}`;bindBack();app.querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>startGame(...b.dataset.play.split("-").map(Number)))}
 function createRoom(){if(!db||!user)return toast("Connect Firebase first to create online rooms.");setupScreen("create")}
@@ -154,7 +151,7 @@ function lobby(isSolo){
       <div id="lobbyPlayers" class="lobby-player-list">${isSolo?`<span class="player-chip">You · S${profile.member}</span>`:"Waiting for players…"}</div>
       ${isSolo?"":`<div class="lobby-actions"><button class="btn soft" id="readyToggle">Ready up</button><button class="btn ghost" id="copyCode">Copy room code</button></div>`}
     </div>
-    ${isSolo?"":`<div class="lobby-section"><div class="lobby-heading"><h2 class="section-title">Teams</h2><span class="sub compact">Balanced random assignment</span></div><div id="teamBoard" class="team-board"><p class="sub">The host can shuffle teams once players have joined.</p></div><div id="hostControls" class="host-controls ${isHost?"":"hidden"}"><button class="btn soft" id="shuffleTeams">↻ Shuffle teams</button><button class="btn primary" id="startSeason" disabled>Start Season 1 →</button></div><p id="hostHint" class="sub lobby-hint">${isHost?"Shuffle teams, then wait until every player is ready.":"Waiting for the host to shuffle teams and start."}</p></div>
+    ${isSolo?"":`<div class="lobby-section"><div class="lobby-heading"><h2 class="section-title">Start</h2></div><div id="hostControls" class="host-controls ${isHost?"":"hidden"}"><button class="btn primary" id="startSeason" disabled>Start the season →</button></div><p id="hostHint" class="sub lobby-hint">${isHost?"Start when everyone is ready.":"Waiting for the host to start."}</p></div>
     <div class="lobby-section"><div class="lobby-heading"><h2 class="section-title">Room leaderboard</h2><span class="sub compact">Badges collected</span></div><div id="roomLeaderboard" class="leaderboard"></div></div>`}
     ${isSolo?`<button class="btn primary" id="startSeason">Start solo practice →</button>`:""}
   </section>`;
@@ -164,7 +161,7 @@ function lobby(isSolo){
     $("#copyCode").onclick=()=>navigator.clipboard.writeText(roomId).then(()=>toast("Room code copied.")).catch(()=>toast(`Room code: ${roomId}`));
     $("#readyToggle").onclick=toggleReady;
     if(isHost){
-      $("#shuffleTeams").onclick=shuffleTeams;
+      
       $("#startSeason").onclick=beginSeason;
     }
     renderLobbyPlayers();
@@ -193,14 +190,14 @@ function renderLobbyPlayers(){
     const ranked=[...players].sort((a,b)=>(b.badges||b.badgeIds?.length||0)-(a.badges||a.badgeIds?.length||0)||String(a.name).localeCompare(String(b.name)));
     leaderboard.innerHTML=ranked.map((p,i)=>`<div class="leader-row"><span class="leader-rank">${i+1}</span><img src="${memberImg(p.member)}"><strong>${esc(p.name)} <small>S${p.member}</small></strong><b>${p.badges??p.badgeIds?.length??0} 🏅</b></div>`).join("");
   }
-  const allReady=players.length>=2&&players.every(p=>p.ready);
-  const teamsReady=!!teams&&players.every(p=>p.team&&teams[p.team]?.includes(p.uid));
+  const allReady=players.length>=1&&players.every(p=>p.ready);
+  const teamsReady=true;
   const start=$("#startSeason");
-  if(start&&!solo){start.disabled=!(isHost&&allReady&&teamsReady);start.textContent=start.disabled?"Waiting for ready players…":"Start Season 1 →";}
+  if(start&&!solo){start.disabled=!(isHost&&allReady&&teamsReady);start.textContent=start.disabled?"Waiting for ready players…":"Start the season →";}
   const shuffle=$("#shuffleTeams");
   if(shuffle)shuffle.disabled=players.length<2;
   const hint=$("#hostHint");
-  if(hint&&isHost)hint.textContent=players.length<2?"Invite at least one more player.":!allReady?`Waiting for all players to ready up (${readyCount}/${players.length}).`:!teamsReady?"All players are ready. Shuffle teams to continue.":"Everyone is ready. You can start the season!";
+  if(hint&&isHost)hint.textContent=!allReady?`Waiting for all players to ready up (${readyCount}/${players.length}).`:!teamsReady?"All players are ready. Shuffle teams to continue.":"Everyone is ready. You can start the season!";
 }
 async function toggleReady(){
   if(!roomId||!user)return;
@@ -224,11 +221,13 @@ async function shuffleTeams(){
 async function beginSeason(){
   if(!isHost)return toast("Only the host can start the season.");
   const players=Object.values(roomData?.players||{});
-  const allReady=players.length>=2&&players.every(p=>p.ready);
-  const teamsReady=!!roomData?.teams&&players.every(p=>p.team&&roomData.teams[p.team]?.includes(p.uid));
+  const allReady=players.length>=1&&players.every(p=>p.ready);
+  
   if(!allReady)return toast("Everyone must be ready before starting.");
-  if(!teamsReady)return toast("Shuffle teams before starting.");
-  await update(ref(db,`rooms/${roomId}`),{status:"playing",season:1,gameIndex:0,run:(roomData.run||0)+1,history:null,game:makeIntro(0)});
+  const [songs,voices]=await Promise.all([loadSongs(),findVoices()]);
+  const pool=[0,1,4,5,6,7,10];if(players.length>1)pool.push(3);if(songs.length>=4)pool.push(8);if(voices.length>=5)pool.push(9);
+  const lineup=shuffle(pool).slice(0,8);
+  await update(ref(db,`rooms/${roomId}`),{status:"playing",season:1,gameIndex:0,run:(roomData.run||0)+1,history:null,lineup,game:makeIntro(0,lineup)});
   renderRoomGame();
 }
 function startGame(si,gi){activeGame={si,gi};if(solo){renderMiniGame(true);return}if(!db){toast("Online games need Firebase. Try Solo Play.");return}if(roomId){if(isHost)update(ref(db,`rooms/${roomId}`),{status:"playing",season:si+1,gameIndex:gi});renderMiniGame(false)}else toast("Create or join a room to play multiplayer.")}
@@ -240,7 +239,7 @@ else if(isMath){question="What is 24 × 3 − 12?";choices=["48","60","72","84"]
 else{question=`${title}: choose the winning strategy.`;choices=["Take the safe route","Take the risky route","Observe before acting","Trust my first instinct"];correct=2}
 app.innerHTML=`${shellBack("Exit game")}<div class="game-stage"><div class="eyebrow">${seasons[si][0]} · GAME ${gi+1} OF ${seasons[si][1].length}</div><h2>${title}</h2><p class="muted">${isSolo?"Solo challenge · Bots are simulated locally":"Room challenge · Multiplayer"}</p><div class="game-box"><div style="font-size:42px">${["🌉","🗝️","🚩","👻","🧠","🏆","⭐"][gi%7]}</div><h3>${question}</h3><p class="sub">Choose your answer. Correct answers win the challenge badge in this starter build.</p><div class="choice-grid">${choices.map((c,i)=>`<button class="choice" data-choice="${i}">${c}</button>`).join("")}</div><div id="gameFeedback" class="sub" aria-live="polite"></div><button class="btn primary" id="continueGame" disabled>Continue →</button></div></div>`;bindBack(()=>isSolo?home():lobby(false));let answered=false;app.querySelectorAll("[data-choice]").forEach(b=>b.onclick=async()=>{if(answered)return;answered=true;const win=+b.dataset.choice===correct;app.querySelectorAll(".choice").forEach(x=>x.disabled=true);b.classList.add("chosen");$("#gameFeedback").textContent=win?"Correct! You earned the game badge.":"Not quite! In this practice round, the badge goes to the correct answer.";if(win)await badge(badgeId);if(isSolo&&Math.random()>.72){profile.missions.push(`practice-${Date.now()}`);save()}$("#continueGame").disabled=false});$("#continueGame").onclick=()=>{if(!isSolo&&isHost&&db){const next=gi+1;update(ref(db,`rooms/${roomId}`),next>=seasons[si][1].length?{status:"lobby",season:si+2,gameIndex:0}:{gameIndex:next});if(next>=seasons[si][1].length)lobby(false);else renderRoomGame()}else games(si)}}
 /* =====================================================================
-   SEASON 1 MULTIPLAYER GAMES  (Version 0.4)
+   THE SEASON MULTIPLAYER GAMES  (Version 0.4)
    How syncing works (simple version):
    - Every player writes ONLY to their own spot:  rooms/CODE/players/MYUID/play
    - The HOST reads everyone's moves, checks the rules, and writes the shared
@@ -277,16 +276,16 @@ async function leaveRoom(){
 }
 function rerenderLater(ms){setTimeout(()=>{if(app.dataset.screen==="game"&&roomData?.status==="playing")renderRoomGame()},ms)}
 /* pair players into duos; an odd player out sits the round out (and secretly gets a bonus badge) */
-function makeDuos(ps){const u=shuffle(ps.map(p=>p.uid));let sit="";if(u.length%2)sit=u.pop();const duos=[];for(let i=0;i<u.length;i+=2)duos.push([u[i],u[i+1]]);return{duos,sit}}
+function makeDuos(ps){return{duos:shuffle(ps.map(p=>[p.uid])),sit:""}}
 const duoOf=(g,uid)=>arr(g.cfg.duos).map(arr).find(d=>d.includes(uid));
 const spectating=g=>!!g.cfg.sit&&g.cfg.sit===user.uid;
 const watchBanner=`👀 You are sitting this round out. Enjoy the show!`;
 
 /* ---------- round setup (host) ---------- */
-function makeIntro(gi){return{key:`g${gi}_${Date.now()}`,si:0,gi,phase:"intro"}}
+function makeIntro(gi,lineup=roomData.lineup){return{id:lineup[gi],key:`g${gi}_${Date.now()}`,si:0,gi,phase:"intro"}}
 async function beginGame(){
   const g=roomData?.game;if(!isHost||!g||g.phase!=="intro")return;
-  const s=GAMES[g.gi].setup(playersList());
+  const s=await GAMES[g.id].setup(playersList());
   const patch={phase:"play",startedAt:now(),cfg:s.cfg,secret:s.secret,sub:s.sub||null,endsAt:s.secs?now()+s.secs*1000:null,log:null,draft:null,result:null};
   const upd={};Object.entries(patch).forEach(([k,v])=>upd["game/"+k]=v);
   await hostWrite(upd);
@@ -298,16 +297,16 @@ function finish(headline,awards,lines,extra={}){
 }
 function resolveNow(){
   const g=roomData?.game;if(!isHost||!g||g.phase!=="play")return;
-  const ps=playersList(),res=GAMES[g.gi].resolve(g,ps);
+  const ps=playersList(),res=GAMES[g.id].resolve(g,ps);
   const pts={};Object.entries(res.awards||{}).forEach(([u,n])=>pts[u]=(pts[u]||0)+n);
   if(res.mvp)pts[res.mvp]=(pts[res.mvp]||0)+1;
   if(res.bonus)pts[res.bonus]=(pts[res.bonus]||0)+1;
   const winners=res.winners||[];
-  hostWrite({"game/phase":"result","game/result":res,[`history/${g.gi}`]:{title:S1[g.gi],headline:res.headline,winners,winnerNames:winners.length?winners.map(nameOf).join(", "):"No winner",pts}});
+  hostWrite({"game/phase":"result","game/result":res,[`history/${g.gi}`]:{title:GAMES[g.id].name,headline:res.headline,winners,winnerNames:winners.length?winners.map(nameOf).join(", "):"No winner",pts}});
 }
 async function nextGame(){
   const g=roomData?.game;if(!isHost||!g||g.phase!=="result")return;
-  if(g.gi<S1.length-1)await hostWrite({gameIndex:g.gi+1,game:makeIntro(g.gi+1)});
+  if(g.gi<roomData.lineup.length-1)await hostWrite({gameIndex:g.gi+1,game:makeIntro(g.gi+1)});
   else await hostWrite({"game/phase":"champion"});
 }
 const setPhase=ph=>{if(isHost)hostWrite({"game/phase":ph})};
@@ -323,12 +322,12 @@ function s1SideEffects(){
   const g=roomData.game;
   if(!g){if(isHost&&!creatingIntro){creatingIntro=true;hostWrite({game:makeIntro(roomData.gameIndex||0)}).finally(()=>creatingIntro=false)}return}
   if(gs.key!==g.key)gs={key:g.key};
-  if(g.phase==="play"&&gs.inited!==g.key){gs.inited=g.key;set(ref(db,`rooms/${roomId}/players/${user.uid}/play`),{key:g.key,joined:1,...GAMES[g.gi].init(g)}).catch(e=>{console.error(e);toast("Could not join the round: "+(e.code||e.message))})}
+  if(g.phase==="play"&&gs.inited!==g.key){gs.inited=g.key;set(ref(db,`rooms/${roomId}/players/${user.uid}/play`),{key:g.key,joined:1,...GAMES[g.id].init(g)}).catch(e=>{console.error(e);toast("Could not join the round: "+(e.code||e.message))})}
   if(g.phase==="result"&&awardedKey!==g.key){
     awardedKey=g.key;
     const r=g.result||{},n=(r.awards||{})[user.uid]||0,tag=`r${roomData.run||1}g${g.gi}:`;
     (async()=>{
-      if(n>0)await badge(`s1g${g.gi+1}`,n,tag);
+      if(n>0)await badge(`s1g${g.id+1}`,n,tag);
       if(r.mvp===user.uid)await badge("s1g3mvp",1,tag);
       if(r.bonus===user.uid)await badge("bonus",1,tag);
     })();
@@ -338,7 +337,7 @@ function s1SideEffects(){
 function hostTick(){
   if(!isHost||!roomData||roomData.status!=="playing"||(roomData.season||1)!==1)return;
   const g=roomData.game;if(!g||g.phase!=="play")return;
-  GAMES[g.gi].host(g,playersList());
+  GAMES[g.id].host(g,playersList());
 }
 const timeUp=g=>g.endsAt&&now()>=g.endsAt;
 
@@ -452,8 +451,8 @@ const GAMES=[
    [...fin.map((p,i)=>mkLine(p,i<3?`${ordinal(i+1)} · ${TOP3[i]} badge${TOP3[i]>1?"s":""} 🌉`:"Crossed")),...rest.map(p=>mkLine(p,`Reached row ${(playOf(p.uid)?.row||0)+1} of ${g.cfg.rows}`))]);
  }},
 /* ===== 2. CHEST FINDING — duos on one big shared board, find the BADGE chest ===== */
-{icon:"🎁",mode:"Duos · one shared board",
- how:["Players are paired into DUOS. All duos search ONE big board of chests (8 chests per player).","ONE chest hides a BADGE 🏅. Tap a chest to open it. Everyone can see what is inside.","Careful: some chests are traps 💣 and freeze you for 4 seconds.","The first duo to open the badge chest wins: BOTH partners get 1 badge, and the partner who opened it gets 1 extra (2 in total)."],
+{icon:"🎁",mode:"Everyone for themselves",
+ how:["Everyone searches one big board of chests.","ONE chest hides the badge 🏅. Find it first to win 2 badges.","Trap chests 💣 freeze you for 4 seconds."],
  init:()=>({}),
  setup(ps){const{duos,sit}=makeDuos(ps),n=duos.length*2,total=Math.min(64,Math.max(16,8*n)),idx=shuffle([...Array(total).keys()]),traps=Math.max(2,Math.round(total/8));
   return{secs:Math.max(60,Math.round(total*3)),cfg:{n:total,cols:total<=16?4:total<=32?6:8,duos,sit},secret:{key:idx[0],traps:idx.slice(1,1+traps)}}},
@@ -461,7 +460,7 @@ const GAMES=[
   const sit=spectating(g),duo=duoOf(g,user.uid),mate=duo?duo.find(u=>u!==user.uid):null;
   const board=chestBoard(),frozen=now()<(gs.frozenUntil||0),cd=now()<(gs.nextOpen||0),key=g.secret.key,traps=arr(g.secret.traps);
   const mine=ent(playOf(user.uid)?.opens).length;
-  let h=`<div class="game-box">${sit?`<div class="feedback">${watchBanner}</div>`:`<div class="duo-tag">DUO · you & ${esc(nameOf(mate))}</div>`}<p class="sub">${sit?"Watch the duos search the board.":frozen?"🧊 Frozen by a trap…":gs.msg||"Tap a chest. Find the badge chest first!"}</p><div class="chest-grid" style="grid-template-columns:repeat(${g.cfg.cols},minmax(0,1fr))">`;
+  let h=`<div class="game-box">${sit?`<div class="feedback">${watchBanner}</div>`:""}<p class="sub">${sit?"Watch the board.":frozen?"🧊 Frozen by a trap…":gs.msg||"Tap a chest. Find the badge chest first!"}</p><div class="chest-grid" style="grid-template-columns:repeat(${g.cfg.cols},minmax(0,1fr))">`;
   for(let i=0;i<g.cfg.n;i++){const o=board[i];
     if(o){const ic=i===key?"🏅":traps.includes(i)?"💣":"📭";h+=`<div class="chest open ${i===key?"key":traps.includes(i)?"trap":""}"><span>${ic}</span>${av(o.uid)}</div>`}
     else h+=`<button class="chest" data-chest="${i}" ${(sit||frozen||cd)?"disabled":""}>🎁</button>`}
@@ -473,10 +472,10 @@ const GAMES=[
   const duos=arr(g.cfg.duos).map(arr),wd=w?duos.find(d=>d.includes(w.uid)):null,aw={};
   if(w){wd.forEach(u=>aw[u]=1);aw[w.uid]=2}
   const lines=[];
-  if(wd)[w.uid,...wd.filter(u=>u!==w.uid)].filter(u=>pOf(u)).forEach(u=>lines.push(mkLine(pOf(u),u===w.uid?"Opened the badge chest 🏅 · 2 badges":"Partner of the finder · 1 badge")));
+  if(wd)[w.uid,...wd.filter(u=>u!==w.uid)].filter(u=>pOf(u)).forEach(u=>lines.push(mkLine(pOf(u),u===w.uid?"Found the badge chest · 2 badges":"Partner of the finder · 1 badge")));
   duos.forEach(d=>{if(d!==wd)d.filter(u=>pOf(u)).forEach(u=>lines.push(mkLine(pOf(u),`${ent(playOf(u)?.opens).length} chests opened`)))});
   if(g.cfg.sit&&pOf(g.cfg.sit))lines.push(mkLine(pOf(g.cfg.sit),"Sat this round out"));
-  return finish(w?`${w.name} found the badge chest for their duo!`:"Time's up! Nobody found the badge chest.",aw,lines,{bonus:g.cfg.sit||null});
+  return finish(w?`${w.name} found the badge chest !`:"Time's up! Nobody found the badge chest.",aw,lines,{bonus:g.cfg.sit||null});
  }},
 /* ===== 3. SHOVEL FLAG — team vs team with a draft, MVP badge for the digger ===== */
 {icon:"🚩",mode:"Team vs team",
@@ -532,8 +531,8 @@ const GAMES=[
   return finish(why,aw,[...ps].sort((a,b)=>(b.team===wt)-(a.team===wt)).map(p=>mkLine(p,`${p.team||"No team"} · ${p.uid===mvp?"MVP ⭐ + 1 badge":p.team===wt?"Winner · 1 badge":"Defeated"} · dug ${ent(playOf(p.uid)?.digs).length}`)),{mvp});
  }},
 /* ===== 4. HORROR — duos take turns in one haunted hallway ===== */
-{icon:"👻",mode:"Duos · turn by turn",
- how:["Players are paired into DUOS (with only 2 players it is a 1v1 duel). One big haunted hallway, many doors, some hide GHOSTS 👻.","Duos take turns, and inside a duo the partners take turns too. You have 20 seconds per turn.","A safe door shows a number: how many ghosts hide in the doors touching it (use it as a clue!).","Open a ghost door and YOU are out. A duo is out when both partners are caught. The last duo standing wins: 1 badge for each partner."],
+{icon:"👻",mode:"Turn by turn",
+ how:["One haunted hallway. Take turns opening a door, 20 seconds each.","A safe door shows how many ghosts touch it.","Open a ghost door and you are out. The last one standing wins 1 badge."],
  init:()=>({}),
  setup(ps){
   const{duos,sit}=makeDuos(ps),n=duos.length*2,D=Math.max(12,n*4),G=Math.max(3,n-1);
@@ -561,9 +560,9 @@ const GAMES=[
   win.forEach(u=>aw[u]=1);
   const elim=st.log.filter(e=>e.ghost).map(e=>e.uid).reverse(),order=[...win,...elim,...ps.map(p=>p.uid)].filter((u,i,a)=>pOf(u)&&a.indexOf(u)===i&&g.cfg.sit!==u);
   const names=win.map(nameOf).join(" & ");
-  const lines=order.map(u=>mkLine(pOf(u),win.includes(u)?"Last duo standing 👻 · 1 badge":st.out[u]?"Caught by a ghost":"Still alive"));
+  const lines=order.map(u=>mkLine(pOf(u),win.includes(u)?"Last one standing 👻 · 1 badge":st.out[u]?"Caught by a ghost":"Still alive"));
   if(g.cfg.sit&&pOf(g.cfg.sit))lines.push(mkLine(pOf(g.cfg.sit),"Sat this round out"));
-  return finish(win.length?(win.length>1?`${names} are the last duo standing!`:`${names} is the last one standing!`):"The ghosts won this round.",aw,lines,{bonus:g.cfg.sit||null});
+  return finish(win.length?(win.length>1?`${names} survive!`:`${names} is the last one standing!`):"The ghosts won this round.",aw,lines,{bonus:g.cfg.sit||null});
  }},
 /* ===== 5. LOGIC MATH — everyone at once, top 3 win 3/2/1 badges ===== */
 {icon:"🧠",mode:"Everyone plays at once",
@@ -588,16 +587,18 @@ const GAMES=[
 {icon:"💫",mode:"Everyone plays at once",
  how:["Climb the tower by answering 10 tripleS trivia questions.","Correct answer: +1 floor. Answer within 6 seconds: +1 BONUS floor. Wrong answer: −1 floor.","Answer at your own speed. Everyone's height is shown live.","The highest tower wins the tripleS Quiz badge (a tie goes to the faster player)."],
  init:()=>({}),
- setup(){const qs=shuffle(QUIZ_POOL).slice(0,10).map(it=>{const o=shuffle(it.o.map((t,i)=>({t,c:i===it.a})));return{q:it.q,opts:o.map(x=>x.t),ans:o.findIndex(x=>x.c)}});return{secs:180,cfg:{questions:qs.map(q=>({q:q.q,opts:q.opts}))},secret:{answers:qs.map(q=>q.ans)}}},
+ async setup(){const songs=await loadSongs(),music=songs.length>=4?shuffle(songs).slice(0,3):[];
+  const qs=shuffle([...shuffle(QUIZ_POOL).slice(0,10-music.length).map(it=>({q:it.q,all:it.o,right:it.o[it.a]})),...music.map(x=>({q:"Which title track is this?",clip:x.url,right:x.title,all:[x.title,...shuffle(songs.filter(y=>y!==x)).slice(0,3).map(y=>y.title)]}))]).map(x=>({...x,opts:shuffle(x.all)}));
+  return{secs:180,cfg:{questions:qs.map(x=>({q:x.q,opts:x.opts,clip:x.clip||null}))},secret:{answers:qs.map(x=>x.opts.indexOf(x.right))}}},
  render(g){
   const qs=arr(g.cfg.questions),me=playOf(user.uid),idx=ent(me?.ans).length,fb=gs.fb&&now()<gs.fb.until?gs.fb:null;
   if(idx<qs.length&&gs.qIdx!==idx){gs.qIdx=idx;gs.qStart=now()}
   let h=`<div class="game-box">${fb?`<div class="feedback ${fb.ok?"good":"bad"}">${fb.ok?(fb.bonus?"✅ Correct + speed bonus! +2 floors":"✅ Correct! +1 floor"):"❌ Wrong — down 1 floor"}</div>`:""}`;
   if(idx>=qs.length)h+=`<h3>Quiz finished! 🎉</h3><p class="sub">Your tower is ${quizHeight(g,me)} floors high. Waiting for the others…</p>`;
-  else{const q=qs[idx];h+=`<p class="sub">QUESTION ${idx+1} OF ${qs.length} · answer fast for a bonus floor</p><div class="math-q">${esc(q.q)}</div><div class="choice-grid">${arr(q.opts).map((o,i)=>`<button class="choice" data-ans="${i}">${esc(o)}</button>`).join("")}</div>`}
+  else{const q=qs[idx];h+=`<p class="sub">QUESTION ${idx+1} OF ${qs.length} · answer fast for a bonus floor</p><div class="math-q">${esc(q.q)}</div>${q.clip?`<button class="btn soft" data-clip="${q.clip}">▶ Play 3s</button>`:""}<div class="choice-grid">${arr(q.opts).map((o,i)=>`<button class="choice" data-ans="${i}">${esc(o)}</button>`).join("")}</div>`}
   const max=qs.length*2;
   h+=`<div class="tower-list">${[...playersList()].sort((a,b)=>quizHeight(g,playOf(b.uid))-quizHeight(g,playOf(a.uid))).map(p=>{const ht=quizHeight(g,playOf(p.uid));return `<div class="prog-row">${av(p.uid)}<span>${esc(p.name)}</span><div class="progress tower"><span style="width:${Math.round(100*ht/max)}%"></span></div><b>${ht}🏢</b></div>`}).join("")}</div></div>`;
-  return{html:h,bind(){app.querySelectorAll("[data-ans]").forEach(b=>b.onclick=()=>quizAnswer(idx,+b.dataset.ans,"quiz"))}};
+  return{html:h,bind(){app.querySelectorAll("[data-ans]").forEach(b=>b.onclick=()=>quizAnswer(idx,+b.dataset.ans,"quiz"));app.querySelector("[data-clip]")?.addEventListener("click",e=>playClip(e.target.dataset.clip,3))}};
  },
  host(g,ps){const n=arr(g.cfg.questions).length;if((ps.length&&ps.every(p=>ent(playOf(p.uid)?.ans).length>=n))||timeUp(g))resolveNow()},
  resolve(g,ps){
@@ -607,6 +608,10 @@ const GAMES=[
   return finish(w?`${w.name} climbed the highest!`:"Nobody climbed the tower.",aw,sorted.map(p=>mkLine(p,`${ht(p)} floors${aw[p.uid]?" · 1 badge":""}`)));
  }}
 ];
+
+const G=guessGames({app,arr,ent,esc,shuffle,now,playOf,myWrite,memberImg,finish,mkLine,top3,timeUp,resolveNow,uid:()=>user.uid,gs:()=>gs,later:rerenderLater});
+GAMES.push(G.zoom,G.info,G.song,G.voice,G.number);
+["Bridge Crossing","Chest Finding","Shovel Flag","Horror","Logic Math","tripleS Quiz"].forEach((n,i)=>GAMES[i].name=n);
 
 /* ---------- player actions ---------- */
 function bridgeStep(c){
@@ -647,26 +652,26 @@ function paint(html,bind,deadline){
   $("#nextGame")&&($("#nextGame").onclick=nextGame);
   $("#resolveBtn")&&($("#resolveBtn").onclick=resolveNow);
   $("#toFinal")&&($("#toFinal").onclick=()=>setPhase("final"));
-  $("#toSeason2")&&($("#toSeason2").onclick=()=>setPhase("season2"));
+  $("#toSeason2")&&($("#toSeason2").onclick=()=>backToLobby());
   $("#toLobby")&&($("#toLobby").onclick=backToLobby);
   bind&&bind();tickTimer();
 }
 function stage(g,inner,deadline){
-  const def=GAMES[g.gi];
-  return `${shellBack("Leave room")}<div class="game-stage wide"><div class="eyebrow">SEASON 1 · GAME ${g.gi+1} OF ${S1.length} · ${def.mode.toUpperCase()}</div><h2>${def.icon} ${S1[g.gi]}</h2>${g.phase==="play"?`<div class="timer-row"><span class="timer-pill" id="timer" data-deadline="${deadline||""}">--:--</span>${isHost?`<button class="btn soft small" id="resolveBtn">End round now</button>`:""}</div>`:""}${inner}</div>`;
+  const def=GAMES[g.id];
+  return `${shellBack("Leave room")}<div class="game-stage wide"><div class="eyebrow">THE SEASON · GAME ${g.gi+1} OF ${roomData.lineup.length} · ${def.mode.toUpperCase()}</div><h2>${def.icon} ${GAMES[g.id].name}</h2>${g.phase==="play"?`<div class="timer-row"><span class="timer-pill" id="timer" data-deadline="${deadline||""}">--:--</span>${isHost?`<button class="btn soft small" id="resolveBtn">End round now</button>`:""}</div>`:""}${inner}</div>`;
 }
 function introHtml(g){
-  const def=GAMES[g.gi],ps=playersList();
-  return `<div class="game-box"><div style="font-size:46px">${def.icon}</div><h3>${S1[g.gi]}</h3><p class="mode-pill">${def.mode}</p><ol class="rules">${def.how.map(t=>`<li>${t}</li>`).join("")}</ol><div class="mates">${ps.map(p=>`<span class="team-member"><img src="${memberImg(p.member)}">${esc(p.name)}</span>`).join("")}</div>${isHost?`<button class="btn primary" id="beginGame">Begin game →</button>`:`<p class="sub">Waiting for the host to begin…</p>`}</div>`;
+  const def=GAMES[g.id],ps=playersList();
+  return `<div class="game-box"><div style="font-size:46px">${def.icon}</div><h3>${GAMES[g.id].name}</h3><p class="mode-pill">${def.mode}</p><ol class="rules">${def.how.map(t=>`<li>${t}</li>`).join("")}</ol><div class="mates">${ps.map(p=>`<span class="team-member"><img src="${memberImg(p.member)}">${esc(p.name)}</span>`).join("")}</div>${isHost?`<button class="btn primary" id="beginGame">Begin game →</button>`:`<p class="sub">Waiting for the host to begin…</p>`}</div>`;
 }
 function resultHtml(g){
   const r=g.result||{},winners=arr(r.winners),lines=arr(r.lines),aw=(r.awards||{})[user.uid]||0;
   let mine="";
-  if(aw>0)mine+=`<div class="badge-awarded">🏅 You earned ${aw} badge${aw>1?"s":""} for ${esc(S1[g.gi])}!</div>`;
+  if(aw>0)mine+=`<div class="badge-awarded">🏅 You earned ${aw} badge${aw>1?"s":""} for ${esc(GAMES[g.id].name)}!</div>`;
   if(r.mvp===user.uid)mine+=`<div class="badge-awarded">⭐ MVP badge: you dug up the flag!</div>`;
   if(r.bonus===user.uid)mine+=`<div class="badge-awarded surprise">🎁 SURPRISE! You get a bonus badge for sitting this round out!</div>`;
   if(!mine)mine=`<p class="sub">${winners.length?"Better luck next game!":"No badges this round."}</p>`;
-  return `<div class="game-box result"><div class="trophy">${winners.length?"🏆":"🤝"}</div><h3>${esc(r.headline||"Round over")}</h3>${mine}<div class="result-list">${lines.map((l,i)=>`<div class="result-row ${winners.includes(l.uid)?"win":""}"><span class="leader-rank">${i+1}</span>${lineAv(l)}<strong>${esc(l.name)}</strong><small>${esc(l.text)}</small></div>`).join("")}</div>${isHost?`<button class="btn primary" id="nextGame">${g.gi<S1.length-1?"Next game →":"Season finale →"}</button>`:`<p class="sub">Waiting for the host to continue…</p>`}</div>`;
+  return `<div class="game-box result"><div class="trophy">${winners.length?"🏆":"🤝"}</div><h3>${esc(r.headline||"Round over")}</h3>${mine}<div class="result-list">${lines.map((l,i)=>`<div class="result-row ${winners.includes(l.uid)?"win":""}"><span class="leader-rank">${i+1}</span>${lineAv(l)}<strong>${esc(l.name)}</strong><small>${esc(l.text)}</small></div>`).join("")}</div>${isHost?`<button class="btn primary" id="nextGame">${g.gi<roomData.lineup.length-1?"Next game →":"Season finale →"}</button>`:`<p class="sub">Waiting for the host to continue…</p>`}</div>`;
 }
 /* season points = badges won in the six games of this season */
 function seasonRanking(){
@@ -678,31 +683,31 @@ function seasonRanking(){
 function confettiHtml(){const c=["#ff7ac8","#7cf3ff","#b6ff6a","#ffd75e","#a58bff","#ffffff"];let h="";for(let i=0;i<46;i++){const x=(i*37)%100,d=((i*13)%30)/10,s=2.6+((i*7)%20)/10;h+=`<i style="left:${x}%;background:${c[i%c.length]};animation-delay:${d}s;animation-duration:${s}s"></i>`}return `<div class="confetti">${h}</div>`}
 function championHtml(){
   const{pts,ranked}=seasonRanking(),top=pts[ranked[0]?.uid]||0,champs=top>0?ranked.filter(p=>(pts[p.uid]||0)===top):[];
-  return `<div class="champion">${confettiHtml()}<div class="eyebrow">SEASON 1 · BADGE WAV CHAMPION</div><div class="crown">👑</div>${champs.length?`<div class="champs">${champs.map(p=>`<div class="champ"><img src="${memberImg(p.member)}" alt=""><h2>${esc(p.name)}</h2><p>S${p.member} · ${top} badge${top>1?"s":""} this season</p></div>`).join("")}</div>`:`<h2>No champion this time</h2>`}<p class="wavs">WAVS NEVER DIE</p>${isHost?`<button class="btn primary" id="toFinal">Next → standings</button>`:`<p class="sub">Waiting for the host…</p>`}</div>`;
+  return `<div class="champion">${confettiHtml()}<div class="eyebrow">THE SEASON · BADGE WAV CHAMPION</div><div class="crown">👑</div>${champs.length?`<div class="champs">${champs.map(p=>`<div class="champ"><img src="${memberImg(p.member)}" alt=""><h2>${esc(p.name)}</h2><p>S${p.member} · ${top} badge${top>1?"s":""} this season</p></div>`).join("")}</div>`:`<h2>No champion this time</h2>`}<p class="wavs">WAVS NEVER DIE</p>${isHost?`<button class="btn primary" id="toFinal">Next → standings</button>`:`<p class="sub">Waiting for the host…</p>`}</div>`;
 }
 function finalHtml(){
   const hist=ent(roomData.history).sort((a,b)=>a[0]-b[0]),{pts,wins,ranked}=seasonRanking();
-  return `<div class="game-box result"><div class="trophy">🎊</div><h3>Season 1 standings</h3><p class="sub">Game winners</p><div class="result-list">${hist.map(([i,h])=>`<div class="result-row"><span class="leader-rank">${+i+1}</span><strong>${esc(h.title)}</strong><small>${esc(h.winnerNames||"No winner")}</small></div>`).join("")}</div><p class="sub" style="margin-top:22px">Season standings · badges won in Season 1</p><div class="result-list">${ranked.map((p,i)=>`<div class="result-row ${i===0&&(pts[p.uid]||0)>0?"win":""}"><span class="leader-rank">${i+1}</span>${av(p.uid)}<strong>${esc(p.name)}</strong><small>${pts[p.uid]||0} 🏅 · ${wins[p.uid]||0} game${(wins[p.uid]||0)===1?"":"s"} won</small></div>`).join("")}</div>${isHost?`<button class="btn primary" id="toSeason2">Go to Season 2 →</button>`:`<p class="sub">Waiting for the host…</p>`}</div>`;
+  return `<div class="game-box result"><div class="trophy">🎊</div><h3>Season standings</h3><p class="sub">Game winners</p><div class="result-list">${hist.map(([i,h])=>`<div class="result-row"><span class="leader-rank">${+i+1}</span><strong>${esc(h.title)}</strong><small>${esc(h.winnerNames||"No winner")}</small></div>`).join("")}</div><p class="sub" style="margin-top:22px">Season standings · badges won in Season</p><div class="result-list">${ranked.map((p,i)=>`<div class="result-row ${i===0&&(pts[p.uid]||0)>0?"win":""}"><span class="leader-rank">${i+1}</span>${av(p.uid)}<strong>${esc(p.name)}</strong><small>${pts[p.uid]||0} 🏅 · ${wins[p.uid]||0} game${(wins[p.uid]||0)===1?"":"s"} won</small></div>`).join("")}</div>${isHost?`<button class="btn primary" id="toSeason2">Back to lobby →</button>`:`<p class="sub">Waiting for the host…</p>`}</div>`;
 }
 function season2Html(){
-  return `<div class="game-box result"><div class="trophy">🚧</div><h3>Season 2 is coming soon</h3><p class="sub">Mud Racing, Solve the Hint, Physical Games, Fill Up the Water Tank, Quiz, One Question Two Choices and Count the Money are being built. Your Season 1 badges are safe!</p>${isHost?`<button class="btn primary" id="toLobby">Back to lobby →</button>`:`<p class="sub">Waiting for the host to return to the lobby…</p>`}</div>`;
+  return `<div class="game-box result"><div class="trophy">🚧</div><h3>Season 2 is coming soon</h3><p class="sub">Mud Racing, Solve the Hint, Physical Games, Fill Up the Water Tank, Quiz, One Question Two Choices and Count the Money are being built. Your Season badges are safe!</p>${isHost?`<button class="btn primary" id="toLobby">Back to lobby →</button>`:`<p class="sub">Waiting for the host to return to the lobby…</p>`}</div>`;
 }
 function renderS1(){
   if(!roomData||!user)return;
   startTimer();
   const g=roomData.game;
-  if(!g){paint(`${shellBack("Leave room")}<div class="game-stage"><h2>Getting Season 1 ready…</h2></div>`);return}
+  if(!g){paint(`${shellBack("Leave room")}<div class="game-stage"><h2>Getting Season ready…</h2></div>`);return}
   if(gs.key!==g.key)gs={key:g.key};
   const head=t=>`${shellBack("Leave room")}<div class="game-stage wide">${t}</div>`;
   if(g.phase==="intro")paint(stage(g,introHtml(g)));
   else if(g.phase==="result")paint(stage(g,resultHtml(g)));
   else if(g.phase==="champion")paint(head(championHtml()));
-  else if(g.phase==="final")paint(head(`<div class="eyebrow">SEASON 1</div><h2>Final results</h2>${finalHtml()}`));
+  else if(g.phase==="final")paint(head(`<div class="eyebrow">THE SEASON</div><h2>Final results</h2>${finalHtml()}`));
   else if(g.phase==="season2")paint(head(`<div class="eyebrow">SEASON 2</div><h2>Next up…</h2>${season2Html()}`));
   else{
-    const def=GAMES[g.gi];let deadline=g.endsAt||0;
-    if(g.gi===3)deadline=horrorState(g).turnStart+TURN_MS;
-    if(g.gi===2&&g.sub==="draft")deadline=draftState(g).lastTs+DRAFT_MS;
+    const def=GAMES[g.id];let deadline=g.endsAt||0;
+    if(g.id===3)deadline=horrorState(g).turnStart+TURN_MS;
+    if(g.id===2&&g.sub==="draft")deadline=draftState(g).lastTs+DRAFT_MS;
     const out=def.render(g);
     paint(stage(g,out.html,deadline),out.bind,deadline);
   }
