@@ -17,6 +17,8 @@ import {
 import { guessGames, loadBsides, loadSongs, playClip, findVoices, lyricStatus } from "./games.js";
 import { candyGame } from "./candy.js";
 import { answerEffect } from "./fx.js";
+import { initExtras, startTiebreak, diceGame } from "./extras.js";
+import { beep } from "./sfx.js";
 import { updateChat, hideChat } from "./chat.js";
 import "./bgm.js";
 const $ = (s) => document.querySelector(s),
@@ -261,7 +263,7 @@ function howToPlay() {
   const cards = GAMES.map((g, i) =>
     i === 2
       ? ""
-      : `<article class="game-card"><div class="game-head"><span class="game-icon">${g.icon}</span><div class="game-title"><strong>${g.name}</strong><small>${g.mode}${need[i] ? " · " + need[i] : ""}</small></div>${[3, 9, 14].includes(i) ? `<span class="game-lock">Room only</span>` : `<button class="btn primary small" data-try="${i}">▶ Play</button>`}</div><details><summary>Rules</summary><ul>${g.how.map((t) => `<li>${t}</li>`).join("")}</ul></details></article>`,
+      : `<article class="game-card"><div class="game-head"><span class="game-icon">${g.icon}</span><div class="game-title"><strong>${g.name}</strong><small>${g.mode}${need[i] ? " · " + need[i] : ""}</small></div>${[3, 9, 14, 22].includes(i) ? `<span class="game-lock">Room only</span>` : `<button class="btn primary small" data-try="${i}">▶ Play</button>`}</div><details><summary>Rules</summary><ul>${g.how.map((t) => `<li>${t}</li>`).join("")}</ul></details></article>`,
   ).join("");
   app.innerHTML = `${shellBack()}<div class="page-head"><h1>Games</h1><p class="sub">Press Play to practise on your own. In a room, the host picks 8, 12 or 16 games at random and the most badges wins.</p></div>${memberStrip()}<div class="game-grid">${cards}</div><section class="panel sound-check"><h2 class="section-title">Sound and lyrics check</h2><div id="soundCheck" class="sub">Checking…</div></section>`;
   bindBack();
@@ -278,18 +280,37 @@ async function loadBoard() {
   try {
     if (!db) throw new Error("offline");
     const all = Object.values((await get(ref(db, "leaderboard"))).val() || {});
-    const table = (title, key, other) =>
-      `<div><h3>${title}</h3><div class="result-list">${[...all]
+    const pages = { wins: 0, badges: 0 };
+    const table = (title, key, other) => {
+      const last = Math.max(0, Math.ceil(all.length / 10) - 1),
+        page = pages[key],
+        from = page * 10;
+      return `<div><h3>${title}</h3><div class="result-list">${[...all]
         .sort((a, b) => (b[key] || 0) - (a[key] || 0) || (b[other] || 0) - (a[other] || 0))
-        .slice(0, 10)
+        .slice(from, from + 10)
         .map(
           (p, i) =>
-            `<div class="result-row ${i ? "" : "win"}"><span class="leader-rank">${i + 1}</span><img class="mini-av" src="${memberImg(p.member)}" alt=""><strong>${esc(p.name || "Player")}</strong><small>${p[key] || 0} ${key}</small></div>`,
+            `<div class="result-row ${from + i ? "" : "win"}"><span class="leader-rank">${from + i + 1}</span><img class="mini-av" src="${memberImg(p.member)}" alt=""><strong>${esc(p.name || "Player")}</strong><small>${p[key] || 0} ${key}</small></div>`,
         )
-        .join("")}</div></div>`;
-    box.innerHTML = all.length
-      ? table("Most wins", "wins", "badges") + table("Most badges", "badges", "wins")
-      : "No results yet. Play a game with a friend.";
+        .join("")}</div>${
+        last
+          ? `<p class="pager"><button class="btn ghost small" data-page="${key}" data-step="-1" ${page ? "" : "disabled"}>← Previous</button><span>Page ${page + 1} of ${last + 1}</span><button class="btn ghost small" data-page="${key}" data-step="1" ${page < last ? "" : "disabled"}>Next →</button></p>`
+          : ""
+      }</div>`;
+    };
+    const draw = () => {
+      box.innerHTML = all.length
+        ? table("Most wins", "wins", "badges") + table("Most badges", "badges", "wins")
+        : "No results yet. Play a game with a friend.";
+      box.querySelectorAll("[data-page]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            pages[b.dataset.page] += +b.dataset.step;
+            draw();
+          }),
+      );
+    };
+    draw();
   } catch (e) {
     console.error(e);
     box.textContent = "The leaderboard could not load. Check your connection and database rules.";
@@ -321,7 +342,7 @@ function gallery() {
   const photos = [1, 2, 3, 4, 5, 6].map((n) => `<img src="assets/gallery/${n}.jpg" alt="" onerror="this.remove()">`);
   return `<div class="gallery">${photos.join("")}</div>`;
 }
-const triplesLogo = `<img class="triples-logo" src="assets/triples-logo.gif" alt="tripleS" onerror="this.remove()">`;
+const triplesLogo = `<img class="triples-logo" src="assets/triples-logo.png" alt="tripleS" onerror="this.remove()">`;
 function home() {
   hideChat();
   stopSetupWatch();
@@ -329,7 +350,7 @@ function home() {
   app.dataset.screen = "home";
   const card = (id, icon, title, text) =>
     `<button class="action-card" id="${id}"><span class="emoji">${icon}</span><strong>${title}</strong><small>${text}</small></button>`;
-  app.innerHTML = `<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>BADGE WAV</h1><p>A tripleS party game. Play with friends, win badges and climb the leaderboard.</p></div><div class="hero-art">${triplesLogo}<img class="hero-logo" src="assets/logo.gif" alt="" onerror="this.remove()"></div></div>${memberStrip()}<div class="home-wide"><div class="action-grid menu">${card("createRoom", "✦", "Create a room", "Invite your friends")}${card("joinRoom", "⌁", "Join a room", "Enter a room code")}${card("soloPlay", "♟", "Play solo", "Practise on your own")}${card("rules", "📖", "How to play", "Rules and sound check")}</div><section class="panel"><h2 class="section-title">Leaderboard</h2><p class="sub">All rooms. Games with 2 or more players count.</p><div id="board">Loading…</div></section></div>${gallery()}`;
+  app.innerHTML = `<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>BADGE WAV</h1><p>A tripleS party game. Play with friends, win badges and climb the leaderboard.</p></div><div class="hero-art">${triplesLogo}<img class="hero-logo" src="assets/logo.png" alt="" onerror="this.remove()"></div></div>${memberStrip()}<div class="home-wide"><div class="action-grid menu">${card("createRoom", "✦", "Create a room", "Invite your friends")}${card("joinRoom", "⌁", "Join a room", "Enter a room code")}${card("soloPlay", "♟", "Play solo", "Practise on your own")}${card("rules", "📖", "How to play", "Rules and sound check")}</div><section class="panel"><h2 class="section-title">Leaderboard</h2><p class="sub">All rooms. Games with 2 or more players count.</p><div id="board">Loading…</div></section></div>${gallery()}`;
   loadBoard();
   $("#createRoom").onclick = createRoom;
   $("#joinRoom").onclick = joinRoom;
@@ -468,19 +489,7 @@ function jumpscare(g) {
   d.textContent = "👹";
   document.body.append(d);
   setTimeout(() => d.remove(), 1400);
-  try {
-    const c = new AudioContext(),
-      o = c.createOscillator(),
-      v = c.createGain();
-    o.type = "sawtooth";
-    o.frequency.setValueAtTime(900, c.currentTime);
-    o.frequency.exponentialRampToValueAtTime(120, c.currentTime + 0.8);
-    v.gain.value = 0.25;
-    o.connect(v).connect(c.destination);
-    o.start();
-    o.stop(c.currentTime + 0.8);
-    o.onended = () => c.close();
-  } catch (e) {}
+  beep(900, 0.8, "sawtooth", 0, 120);
 }
 function sendChat(text) {
   if (!db || !user || !roomId) return;
@@ -633,7 +642,8 @@ async function beginSeason() {
   if (players.length > 1) pool.push(3);
   if (songs.length >= 4) pool.push(8);
   if (voices.length >= 5) pool.push(9);
-  const lineup = shuffle(pool).slice(0, count);
+  /* 22 = Dice Bet, always last */
+  const lineup = [...shuffle(pool).slice(0, count - 1), 22];
   await update(ref(db, `rooms/${roomId}`), {
     status: "playing",
     season: 1,
@@ -824,6 +834,7 @@ function resolveNow() {
   Object.entries(res.awards || {}).forEach(([u, n]) => (pts[u] = (pts[u] || 0) + n));
   if (res.mvp) pts[res.mvp] = (pts[res.mvp] || 0) + 1;
   if (res.bonus) pts[res.bonus] = (pts[res.bonus] || 0) + 1;
+  Object.entries(res.pts || {}).forEach(([u, n]) => (pts[u] = (pts[u] || 0) + n));
   const winners = res.winners || [];
   hostWrite({
     "game/phase": "result",
@@ -841,11 +852,24 @@ async function nextGame() {
   const g = roomData?.game;
   if (!isHost || !g || g.phase !== "result") return;
   if (g.gi < roomData.lineup.length - 1) await hostWrite({ gameIndex: g.gi + 1, game: makeIntro(g.gi + 1) });
-  else await hostWrite({ "game/phase": "champion" });
+  else if (!g.tb && !startTiebreak()) await hostWrite({ "game/phase": "champion" });
 }
 const setPhase = (ph) => {
   if (isHost) hostWrite({ "game/phase": ph });
 };
+initExtras({
+  get: () => ({ room: roomData, isHost, uid: user?.uid }),
+  hostWrite,
+  now,
+  writeMe: (o) => update(ref(db, `rooms/${roomId}/players/${user.uid}`), o),
+});
+/* host: show 3-2-1 on every screen, then start the round */
+async function countThenBegin() {
+  const g = roomData?.game;
+  if (!isHost || !g || g.phase !== "intro" || g.count) return;
+  await hostWrite({ "game/count": now() });
+  setTimeout(beginGame, 1500);
+}
 async function backToLobby() {
   if (!isHost) return;
   const upd = { status: "lobby", season: 1, gameIndex: 0, game: null };
@@ -1918,7 +1942,7 @@ function paint(html, bind, deadline) {
   gs.lastHtml = sig;
   app.innerHTML = html;
   bindBack(leaveRoom);
-  $("#beginGame") && ($("#beginGame").onclick = beginGame);
+  $("#beginGame") && ($("#beginGame").onclick = countThenBegin);
   $("#nextGame") && ($("#nextGame").onclick = nextGame);
   $("#resolveBtn") && ($("#resolveBtn").onclick = resolveNow);
   $("#toFinal") && ($("#toFinal").onclick = () => setPhase("final"));
@@ -2020,6 +2044,19 @@ function renderS1() {
     paint(stage(g, out.html, deadline), out.bind, deadline);
   }
 }
+
+GAMES[22] = diceGame({
+  app,
+  playOf,
+  myWrite,
+  mkLine,
+  finish,
+  timeUp,
+  resolveNow,
+  later: rerenderLater,
+  uid: () => user.uid,
+  room: () => roomData,
+});
 
 $("#brandHome").onclick = (e) => {
   e.preventDefault();

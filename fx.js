@@ -1,28 +1,8 @@
 /* effects for right and wrong answers: button colour, screen flash, confetti, sound and vibration */
-let audio;
-function tone(freq, start, length, type) {
-  const osc = audio.createOscillator(),
-    vol = audio.createGain(),
-    at = audio.currentTime + start;
-  osc.type = type;
-  osc.frequency.value = freq;
-  vol.gain.setValueAtTime(0.12, at);
-  vol.gain.exponentialRampToValueAtTime(0.001, at + length);
-  osc.connect(vol).connect(audio.destination);
-  osc.start(at);
-  osc.stop(at + length);
-}
+import { beep } from "./sfx.js";
 function sound(ok) {
-  try {
-    /* the speaker button also silences the effects */
-    if (localStorage.getItem("bw_music") === "off") return;
-  } catch (e) {}
-  try {
-    audio = audio || new AudioContext();
-    audio.resume();
-    if (ok) [660, 880, 1320].forEach((f, i) => tone(f, i * 0.08, 0.2, "triangle"));
-    else [220, 155].forEach((f, i) => tone(f, i * 0.12, 0.22, "sawtooth"));
-  } catch (e) {}
+  if (ok) [660, 880, 1320].forEach((f, i) => beep(f, 0.2, "triangle", i * 0.08));
+  else [220, 155].forEach((f, i) => beep(f, 0.22, "sawtooth", i * 0.12));
 }
 function add(className, text, style = {}) {
   const el = document.createElement("div");

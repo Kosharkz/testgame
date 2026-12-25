@@ -1,4 +1,5 @@
 import { answerEffect } from "./fx.js";
+import { level } from "./sfx.js";
 // name | birth date | country
 const M =
   `SeoYeon|2003-08-06|KR,HyeRin|2007-04-12|KR,JiWoo|2005-10-24|KR,ChaeYeon|2004-12-04|KR,YooYeon|2001-02-09|KR,SooMin|2007-10-03|KR,NaKyoung|2002-10-13|KR,YuBin|2005-02-03|KR,Kaede|2005-12-20|JP,DaHyun|2003-01-08|KR,Kotone|2004-03-10|JP,YeonJi|2008-01-08|KR,Nien|2003-06-02|TW,SoHyun|2002-10-13|KR,Xinyu|2002-05-25|CN,Mayu|2002-05-12|JP,Lynn|2006-04-12|JP,JooBin|2009-01-16|KR,HaYeon|2007-08-01|KR,ShiOn|2006-04-03|KR,ChaeWon|2007-05-02|KR,Sullin|2006-11-30|TH,SeoAh|2010-06-11|KR,JiYeon|2004-02-13|KR`
@@ -92,6 +93,7 @@ export const clipPlaying = () => !!audio.src && !audio.paused && !audio.ended;
 export function playClip(url, sec) {
   clearTimeout(stopT);
   audio.src = url;
+  audio.volume = level();
   audio.onplaying = () => {
     stopT = setTimeout(() => audio.pause(), sec * 1000);
   };
