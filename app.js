@@ -321,7 +321,7 @@ function gallery() {
   const photos = [1, 2, 3, 4, 5, 6].map((n) => `<img src="assets/gallery/${n}.jpg" alt="" onerror="this.remove()">`);
   return `<div class="gallery">${photos.join("")}</div>`;
 }
-const triplesLogo = `<img class="triples-logo" src="assets/triples-logo.png" alt="tripleS" onerror="this.remove()">`;
+const triplesLogo = `<img class="triples-logo" src="assets/triples-logo.gif" alt="tripleS" onerror="this.remove()">`;
 function home() {
   hideChat();
   stopSetupWatch();
@@ -329,7 +329,7 @@ function home() {
   app.dataset.screen = "home";
   const card = (id, icon, title, text) =>
     `<button class="action-card" id="${id}"><span class="emoji">${icon}</span><strong>${title}</strong><small>${text}</small></button>`;
-  app.innerHTML = `<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>BADGE WAV</h1><p>A tripleS party game. Play with friends, win badges and climb the leaderboard.</p></div><div class="hero-art">${triplesLogo}<img class="hero-logo" src="assets/logo.png" alt="" onerror="this.remove()"></div></div>${memberStrip()}<div class="home-wide"><div class="action-grid menu">${card("createRoom", "✦", "Create a room", "Invite your friends")}${card("joinRoom", "⌁", "Join a room", "Enter a room code")}${card("soloPlay", "♟", "Play solo", "Practise on your own")}${card("rules", "📖", "How to play", "Rules and sound check")}</div><section class="panel"><h2 class="section-title">Leaderboard</h2><p class="sub">All rooms. Games with 2 or more players count.</p><div id="board">Loading…</div></section></div>${gallery()}`;
+  app.innerHTML = `<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>BADGE WAV</h1><p>A tripleS party game. Play with friends, win badges and climb the leaderboard.</p></div><div class="hero-art">${triplesLogo}<img class="hero-logo" src="assets/logo.gif" alt="" onerror="this.remove()"></div></div>${memberStrip()}<div class="home-wide"><div class="action-grid menu">${card("createRoom", "✦", "Create a room", "Invite your friends")}${card("joinRoom", "⌁", "Join a room", "Enter a room code")}${card("soloPlay", "♟", "Play solo", "Practise on your own")}${card("rules", "📖", "How to play", "Rules and sound check")}</div><section class="panel"><h2 class="section-title">Leaderboard</h2><p class="sub">All rooms. Games with 2 or more players count.</p><div id="board">Loading…</div></section></div>${gallery()}`;
   loadBoard();
   $("#createRoom").onclick = createRoom;
   $("#joinRoom").onclick = joinRoom;
