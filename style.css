@@ -2014,3 +2014,6 @@ footer {
 /* menu buttons keep their own height, whatever the leaderboard does */
 .home-wide{align-items:start}.home-wide .menu{align-content:start;grid-auto-rows:170px}
 .home-wide .menu .action-card{min-height:0;height:100%}
+.levels{display:flex;gap:14px;justify-content:center;margin:10px 0;font-weight:700}
+.type-answer{display:flex;gap:8px;max-width:420px;margin:16px auto}.type-answer input{flex:1;min-width:0;font-size:16px;padding:10px;background:#101012;color:#f4f1ea;border:1px solid #3a3a40;border-radius:6px}
+.home-wide .menu .action-card:last-child{grid-column:1/-1}

@@ -19,6 +19,7 @@ import { candyGame } from "./candy.js";
 import { answerEffect } from "./fx.js";
 import { initExtras, startTiebreak, diceGame } from "./extras.js";
 import { beep } from "./sfx.js";
+import { lv, useRoomLevel, typeBox, bindType, same } from "./level.js";
 import { updateChat, hideChat } from "./chat.js";
 import "./bgm.js";
 const $ = (s) => document.querySelector(s),
@@ -350,11 +351,10 @@ function home() {
   app.dataset.screen = "home";
   const card = (id, icon, title, text) =>
     `<button class="action-card" id="${id}"><span class="emoji">${icon}</span><strong>${title}</strong><small>${text}</small></button>`;
-  app.innerHTML = `<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>BADGE WAV</h1><p>A tripleS party game. Play with friends, win badges and climb the leaderboard.</p></div><div class="hero-art">${triplesLogo}<img class="hero-logo" src="assets/logo.png" alt="" onerror="this.remove()"></div></div>${memberStrip()}<div class="home-wide"><div class="action-grid menu">${card("createRoom", "✦", "Create a room", "Invite your friends")}${card("joinRoom", "⌁", "Join a room", "Enter a room code")}${card("soloPlay", "♟", "Play solo", "Practise on your own")}${card("rules", "📖", "How to play", "Rules and sound check")}</div><section class="panel"><h2 class="section-title">Leaderboard</h2><p class="sub">All rooms. Games with 2 or more players count.</p><div id="board">Loading…</div></section></div>${gallery()}`;
+  app.innerHTML = `<div class="hero"><div><div class="eyebrow">WAVS NEVER DIE</div><h1>BADGE WAV</h1><p>A tripleS party game. Play with friends, win badges and climb the leaderboard.</p></div><div class="hero-art">${triplesLogo}<img class="hero-logo" src="assets/logo.png" alt="" onerror="this.remove()"></div></div>${memberStrip()}<div class="home-wide"><div class="action-grid menu">${card("createRoom", "✦", "Create a room", "Invite your friends")}${card("joinRoom", "⌁", "Join a room", "Enter a room code")}${card("rules", "📖", "How to play & practise", "Read the rules and try the games")}</div><section class="panel"><h2 class="section-title">Leaderboard</h2><p class="sub">All rooms. Games with 2 or more players count.</p><div id="board">Loading…</div></section></div>${gallery()}`;
   loadBoard();
   $("#createRoom").onclick = createRoom;
   $("#joinRoom").onclick = joinRoom;
-  $("#soloPlay").onclick = () => setupScreen("solo");
   $("#rules").onclick = howToPlay;
 }
 function createRoom() {
@@ -561,6 +561,7 @@ function lobby() {
     <section class="panel code-panel"><div><p class="sub">Room code</p><div class="room-code">${roomId}</div></div><button class="btn ghost" id="copyCode">Copy code</button></section>
     <section class="panel start-panel"><h2 class="section-title">Start</h2>
       <div id="hostControls" class="${isHost ? "" : "hidden"}"><fieldset class="segmented"><legend class="sub">How many games?</legend>${counts}</fieldset><button class="btn primary wide" id="startSeason" disabled>Start game →</button></div>
+  ${isHost ? `<div class="levels">${["easy", "normal", "hard"].map((l) => `<label><input type="radio" name="level" value="${l}" ${l === (roomData?.level || "normal") ? "checked" : ""}> ${l[0].toUpperCase() + l.slice(1)}</label>`).join("")}</div>` : ""}
       <p id="hostHint" class="sub">${isHost ? "Start when everyone is ready." : "Waiting for the host to start."}</p></section>
     <section class="panel players-panel"><div class="lobby-heading"><h2 class="section-title">Players <span id="playerCount" class="count-pill">1</span></h2><span id="readySummary" class="sub compact">Waiting for players</span></div>
       <div id="lobbyPlayers" class="lobby-player-list">Waiting for players…</div><button class="btn soft wide" id="readyToggle">Ready up</button></section>
@@ -633,7 +634,8 @@ async function beginSeason() {
   const allReady = players.length >= 1 && players.every((p) => p.ready);
 
   if (!allReady) return toast("Everyone must be ready before starting.");
-  const count = +$("[name=gameCount]:checked")?.value || 8;
+  const count = +$("[name=gameCount]:checked")?.value || 8,
+    level = $("[name=level]:checked")?.value || "normal";
   const [songs, voices, ly] = await Promise.all([loadBsides(), findVoices(), lyricStatus()]);
   const pool = [0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 15, 16, 17, 18, 21];
   if (ly.guess) pool.push(19);
@@ -651,6 +653,7 @@ async function beginSeason() {
     run: (roomData.run || 0) + 1,
     history: null,
     lineup,
+    level,
     game: makeIntro(0, lineup),
   });
   renderRoomGame();
@@ -673,6 +676,7 @@ let serverOffset = 0,
   awardedKey = null,
   creatingIntro = false;
 const now = () => Date.now() + serverOffset;
+useRoomLevel(() => roomData?.level);
 const TURN_MS = 20000,
   DRAFT_MS = 20000,
   TOP3 = [3, 2, 1];
@@ -808,7 +812,7 @@ async function beginGame() {
     cfg: s.cfg,
     secret: s.secret,
     sub: s.sub || null,
-    endsAt: s.secs ? now() + s.secs * 1000 : null,
+    endsAt: s.secs ? now() + Math.round(s.secs * lv(1.5, 1, 0.65)) * 1000 : null,
     log: null,
     draft: null,
     result: null,
@@ -982,7 +986,7 @@ function genMath() {
   const opts = (ans, step) => {
     const s = new Set([ans]);
     let guard = 0;
-    while (s.size < 4 && guard++ < 80) {
+    while (s.size < lv(4, 4, 6) && guard++ < 80) {
       const v = ans + R(1, 3) * (Math.random() < 0.5 ? -1 : 1) * (step || 1);
       if (v > 0) s.add(v);
     }
@@ -1224,7 +1228,7 @@ const GAMES = [
       "The first 3 players to cross win badges: 1st place = 3 badges, 2nd = 2 badges, 3rd = 1 badge.",
     ],
     init: () => ({ row: 0 }),
-    setup: () => ({ secs: 150, cfg: { rows: 6 }, secret: { safe: Array.from({ length: 6 }, () => R(0, 1)) } }),
+    setup: () => ({ secs: 150, cfg: { rows: lv(4, 6, 8) }, secret: { safe: Array.from({ length: lv(4, 6, 8) }, () => R(0, 1)) } }),
     render(g) {
       const rows = g.cfg.rows,
         me = playOf(user.uid) || {},
@@ -1297,9 +1301,9 @@ const GAMES = [
     setup(ps) {
       const { duos, sit } = makeDuos(ps),
         n = duos.length * 2,
-        total = Math.min(64, Math.max(16, 8 * n)),
+        total = Math.min(64, Math.max(lv(12, 16, 30), lv(5, 8, 12) * n)),
         idx = shuffle([...Array(total).keys()]),
-        traps = Math.max(2, Math.round(total / 8));
+        traps = Math.max(2, Math.round(total / lv(14, 8, 5)));
       return {
         secs: Math.max(60, Math.round(total * 3)),
         cfg: { n: total, cols: total <= 16 ? 4 : total <= 32 ? 6 : 8, duos, sit },
@@ -1541,7 +1545,7 @@ const GAMES = [
       const { duos, sit } = makeDuos(ps),
         n = duos.length * 2,
         D = Math.max(12, n * 4),
-        G = Math.max(3, n - 1);
+        G = lv(Math.max(2, n - 2), Math.max(3, n - 1), n + 2);
       const sides = duos.length === 1 ? duos[0].map((u) => [u]) : duos;
       return {
         secs: 0,
@@ -1724,7 +1728,7 @@ const GAMES = [
       const songs = await loadSongs(),
         music = songs.length >= 4 ? shuffle(songs).slice(0, 3) : [];
       const qs = shuffle([
-        ...shuffle([...QUIZ_POOL, ...G.tripleQuestions()])
+        ...shuffle([...QUIZ_POOL, ...G.tripleQuestions()].filter((it) => !lv(false, false, /which of/i.test(it.q))))
           .slice(0, 15 - music.length)
           .map((it) => ({ q: it.q, all: it.o, right: it.o[it.a] })),
         ...music.map((x) => ({
@@ -1738,7 +1742,7 @@ const GAMES = [
               .map((y) => y.title),
           ],
         })),
-      ]).map((x) => ({ ...x, opts: shuffle(x.all) }));
+      ]).map((x) => ({ ...x, opts: shuffle(lv([x.right, ...shuffle(x.all.filter((o) => o !== x.right)).slice(0, 2)], x.all, x.all)) }));
       return {
         secs: 240,
         cfg: { questions: qs.map((x) => ({ q: x.q, opts: x.opts, clip: x.clip || null })) },
@@ -1759,11 +1763,11 @@ const GAMES = [
         h += `<h3>Quiz finished! 🎉</h3><p class="sub">Your tower is ${quizHeight(g, me)} floors high. Waiting for the others…</p>`;
       else {
         const q = qs[idx];
-        h += `<p class="sub">QUESTION ${idx + 1} OF ${qs.length} · answer fast for a bonus floor</p><div class="math-q">${esc(q.q)}</div>${q.clip ? `<button class="btn soft" data-clip="${q.clip}">▶ Play 3s</button>` : ""}<div class="choice-grid">${arr(
+        h += `<p class="sub">QUESTION ${idx + 1} OF ${qs.length} · answer fast for a bonus floor</p><div class="math-q">${esc(q.q)}</div>${q.clip ? `<button class="btn soft" data-clip="${q.clip}">▶ Play 3s</button>` : ""}${lv(false, false, true) ? typeBox : `<div class="choice-grid">${arr(
           q.opts,
         )
           .map((o, i) => `<button class="choice" data-ans="${i}">${esc(o)}</button>`)
-          .join("")}</div>`;
+          .join("")}</div>`}`;
       }
       const max = qs.length * 2;
       h += `<div class="tower-list">${[...playersList()]
@@ -1779,6 +1783,10 @@ const GAMES = [
           app
             .querySelectorAll("[data-ans]")
             .forEach((b) => (b.onclick = () => quizAnswer(idx, +b.dataset.ans, "quiz", b)));
+          bindType(app, gs, idx, (text, button) => {
+            const right = arr(g.secret.answers)[idx];
+            quizAnswer(idx, same(text, arr(arr(g.cfg.questions)[idx].opts)[right]) ? right : -1, "quiz", button);
+          });
           app.querySelector("[data-clip]")?.addEventListener("click", (e) => playClip(e.target.dataset.clip, 3));
         },
       };

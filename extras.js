@@ -65,7 +65,7 @@ export function initExtras(helpers) {
         pct = Math.round(((g.gi + part) / total) * 100),
         secs = timed ? Math.max(0, Math.ceil((g.endsAt - H.now()) / 1000)) : 0,
         state = timed ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} left` : g.phase === "play" ? "in progress" : g.phase === "intro" ? "starting soon" : "round over";
-      bar.innerHTML = `<span>Game ${g.gi + 1} of ${total} · ${pct}% · ${state}</span><i class="${g.phase === "play" && !timed ? "busy" : ""}" style="width:${pct}%"></i>`;
+      bar.innerHTML = `<span>${(room.level || "normal").toUpperCase()} · Game ${g.gi + 1} of ${total} · ${pct}% · ${state}</span><i class="${g.phase === "play" && !timed ? "busy" : ""}" style="width:${pct}%"></i>`;
     }
 
     /* 3, 2, 1 */

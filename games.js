@@ -1,5 +1,6 @@
 import { answerEffect } from "./fx.js";
 import { level } from "./sfx.js";
+import { lv, typeBox, bindType, same } from "./level.js";
 // name | birth date | country
 const M =
   `SeoYeon|2003-08-06|KR,HyeRin|2007-04-12|KR,JiWoo|2005-10-24|KR,ChaeYeon|2004-12-04|KR,YooYeon|2001-02-09|KR,SooMin|2007-10-03|KR,NaKyoung|2002-10-13|KR,YuBin|2005-02-03|KR,Kaede|2005-12-20|JP,DaHyun|2003-01-08|KR,Kotone|2004-03-10|JP,YeonJi|2008-01-08|KR,Nien|2003-06-02|TW,SoHyun|2002-10-13|KR,Xinyu|2002-05-25|CN,Mayu|2002-05-12|JP,Lynn|2006-04-12|JP,JooBin|2009-01-16|KR,HaYeon|2007-08-01|KR,ShiOn|2006-04-03|KR,ChaeWon|2007-05-02|KR,Sullin|2006-11-30|TH,SeoAh|2010-06-11|KR,JiYeon|2004-02-13|KR`
@@ -145,7 +146,7 @@ function buildRounds(songs, kind, shuffle) {
       const unique = s.lines.filter((l) => owners[norm(l)].size === 1 && !isFiller(l)),
         hidden = unique.filter((l) => !norm(l).includes(norm(s.song)));
       for (const line of shuffle(hidden.length ? hidden : unique).slice(0, 3)) {
-        const opts = shuffle([s.song, ...shuffle(titles.filter((t) => t !== s.song)).slice(0, 3)]);
+        const opts = shuffle([s.song, ...shuffle(titles.filter((t) => t !== s.song)).slice(0, lv(2, 3, 5))]);
         out.push({ line, song: null, opts, ans: opts.indexOf(s.song), from: s.song });
       }
     }
@@ -340,6 +341,12 @@ const VAULT = {
   NEON: ["NOON", "NEAT", "NEWT"],
 };
 
+const KINDS = [
+  ["NewJeans", "aespa", "IVE", "(G)I-DLE", "Red Velvet", "Girls' Generation", "TWICE", "BLACKPINK", "ITZY", "NMIXX", "Wonder Girls", "2NE1", "GFRIEND", "Oh My Girl", "ILLIT", "BABYMONSTER"],
+  ["ReVeluv", "FEARNOT", "DIVE", "MIDZY", "MOOMOO", "SONE", "ONCE", "BLINK", "MY"],
+  ["Produce 48", "Girls Planet 999", "Produce 101", "Sixteen", "Idol School", "R U Next?", "I-LAND"],
+  ["YG", "SM", "JYP", "HYBE", "Cube", "Starship"],
+];
 export function guessGames(H) {
   const { app, ent, esc, shuffle } = H;
   const memberOpts = () => M.map((m) => ({ v: m.id, label: m.n }));
@@ -388,11 +395,16 @@ export function guessGames(H) {
         (gs.start = gs.start || {})[i] = gs.start[i] || H.now();
         const missed = Object.keys((pl.m || {})[i] || {}).map(Number),
           hints = (pl.h || {})[i] || 0,
-          opts = list[i].opts ? H.arr(list[i].opts) : g.cfg.options ? H.arr(g.cfg.options) : options(),
+          choices = list[i].opts ? H.arr(list[i].opts) : g.cfg.options ? H.arr(g.cfg.options) : options(),
           ans = H.arr(g.secret.answers)[i];
+        let opts = choices;
+        /* easy: fewer choices, kept the same between redraws */
+        const narrow = (gs.narrow = gs.narrow || {});
+        if (lv(true, false, false))
+          opts = narrow[i] = narrow[i] || shuffle([opts.find((o) => o.v === ans), ...shuffle(opts.filter((o) => o.v !== ans)).slice(0, opts.length > 4 ? 5 : 2)]);
         const v = media(list[i], { missed, hints, ans });
         return {
-          html: `<div class="game-box"><p class="sub">ROUND ${i + 1} OF ${list.length}</p>${v}<div class="guess-grid ${opts.length <= 6 ? "few" : ""}">${opts.map((o) => `<button class="choice" data-g="${o.v}" ${missed.includes(o.v) ? "disabled" : ""}>${esc(o.label)}</button>`).join("")}</div><button class="btn ghost small" id="skip">Skip round</button></div>`,
+          html: `<div class="game-box"><p class="sub">ROUND ${i + 1} OF ${list.length}</p>${v}${name === "Badge Vault" && lv(false, false, true) ? typeBox : `<div class="guess-grid ${opts.length <= 6 ? "few" : ""}">${opts.map((o) => `<button class="choice" data-g="${o.v}" ${missed.includes(o.v) ? "disabled" : ""}>${esc(o.label)}</button>`).join("")}</div>`}<button class="btn ghost small" id="skip">Skip round</button></div>`,
           bind() {
             /* show the effect first, then move on */
             const reply = (patch) => {
@@ -410,9 +422,15 @@ export function guessGames(H) {
                   if (gs.locked) return;
                   const c = +b.dataset.g;
                   answerEffect(c === ans, b);
-                  reply(c === ans ? { ["d/" + i]: H.now() - gs.start[i] } : { [`m/${i}/${c}`]: 1 });
+                  reply(c === ans ? { ["d/" + i]: H.now() - gs.start[i] } : { [`m/${i}/${c}`]: 1, ...(lv(false, false, missed.length + 1 >= ({ "Zoomed In": 3, "Member-dle": 5, "One-Second Song": 2 }[name] || 1)) ? { ["d/" + i]: -1 } : {}) });
                 }),
             );
+            bindType(app, gs, i, (text, button) => {
+              if (gs.locked) return;
+              const c = same(text, opts.find((o) => o.v === ans).label) ? ans : -1;
+              answerEffect(c === ans, button);
+              reply(c === ans ? { ["d/" + i]: H.now() - gs.start[i] } : { [`m/${i}/${c}`]: 1, ["d/" + i]: -1 });
+            });
             app.querySelector("#skip").onclick = () => {
               if (gs.locked) return;
               H.myWrite({ ["d/" + i]: -1 });
@@ -488,20 +506,20 @@ export function guessGames(H) {
         .slice(0, 5)
         .map((u) => {
           const out = shuffle(all.filter((i) => !UNITS[u].includes(i)))[0];
-          return { show: { u, opts: names(shuffle([...shuffle(UNITS[u]).slice(0, 3), out])) }, ans: out };
+          return { show: { u, opts: names(shuffle([...shuffle(UNITS[u]).slice(0, lv(3, 3, 5)), out])) }, ans: out };
         }),
     media: (r) => `<h3>Who is not in ${esc(r.u)}?</h3>`,
   });
   const elder = make({
     name: "Haus Elder",
     icon: "🎂",
-    how: "Tap the oldest of the four members.",
+    how: "Tap the oldest member.",
     secs: 90,
     rounds: async () =>
       [1, 2, 3, 4, 5].map(() => {
         const ids = [];
         for (const i of shuffle(all)) {
-          if (ids.length < 4 && !ids.some((j) => age(j) === age(i))) ids.push(i);
+          if (ids.length < lv(4, 4, 6) && !ids.some((j) => age(j) === age(i))) ids.push(i);
         }
         return { show: { opts: names(ids) }, ans: ids.reduce((a, b) => (age(b) < age(a) ? b : a)) };
       }),
@@ -517,6 +535,10 @@ export function guessGames(H) {
         shuffle(bank)
           .slice(0, 10)
           .map(([q, ...o]) => {
+            /* hard: top up to 6 choices with answers of the same kind */
+            const kind = bank === NONSENSE ? bank.map((b) => b[1]) : KINDS.find((k) => k.includes(o[0]));
+            if (lv(false, false, true) && kind)
+              o = [...o, ...shuffle([...new Set(kind)].filter((x) => !o.includes(x))).slice(0, 6 - o.length)];
             const m = shuffle(o);
             return { show: { q, opts: m.map((label, v) => ({ v, label })) }, ans: m.indexOf(o[0]) };
           }),
@@ -819,7 +841,7 @@ export function guessGames(H) {
     init: () => ({}),
     async setup() {
       const lib = await objektLibrary(),
-        ids = shuffle(all).slice(0, 8);
+        ids = shuffle(all).slice(0, lv(6, 8, 10));
       return {
         secs: 120,
         cfg: { cards: shuffle(ids.flatMap((id) => pickPair(id, lib[id] || [], shuffle))) },
@@ -832,7 +854,7 @@ export function guessGames(H) {
         f = (H.playOf(H.uid()) || {}).f || {},
         cards = H.arr(g.cfg.cards);
       return {
-        html: `<div class="game-box"><p class="sub">${found(H.uid())} of 8 pairs</p><div class="objekts">${cards
+        html: `<div class="game-box"><p class="sub">${found(H.uid())} of ${g.cfg.cards.length / 2} pairs</p><div class="objekts">${cards
           .map((c, i) => {
             const id = c.m,
               up = f["m" + id] || open.includes(i);
@@ -849,7 +871,7 @@ export function guessGames(H) {
                   const [x, y] = open.map((i) => cards[i].m);
                   if (x === y) {
                     open.length = 0;
-                    H.myWrite({ ["f/m" + x]: 1, ...(found(H.uid()) >= 7 ? { done: H.now() } : {}) });
+                    H.myWrite({ ["f/m" + x]: 1, ...(found(H.uid()) >= g.cfg.cards.length / 2 - 1 ? { done: H.now() } : {}) });
                   } else
                     setTimeout(() => {
                       open.length = 0;
@@ -863,13 +885,13 @@ export function guessGames(H) {
       };
     },
     host(g, ps) {
-      if ((ps.length && ps.every((p) => found(p.uid) >= 8)) || H.timeUp(g)) H.resolveNow();
+      if ((ps.length && ps.every((p) => found(p.uid) >= g.cfg.cards.length / 2)) || H.timeUp(g)) H.resolveNow();
     },
     resolve(g, ps) {
       return rank(
         ps,
         (p) => found(p.uid),
-        (p) => `${found(p.uid)} of 8 pairs`,
+        (p) => `${found(p.uid)} of ${g.cfg.cards.length / 2} pairs`,
         (a, b) => time(a.uid) - time(b.uid),
       );
     },
@@ -960,7 +982,7 @@ export function guessGames(H) {
       how: "Name the member from a close-up. Each wrong guess zooms out.",
       rounds: async () => pics(),
       media: (r, { missed }) =>
-        `<div class="zoom"><img src="${H.memberImg(r.id)}" style="transform:scale(${Math.max(1, 6 - missed.length)})" alt="mystery member"></div>`,
+        `<div class="zoom"><img src="${H.memberImg(r.id)}" style="transform:scale(${Math.max(1, lv(3, 6, 10) - missed.length)})" alt="mystery member"></div>`,
     }),
     info: make({
       name: "Member-dle",
@@ -989,8 +1011,8 @@ export function guessGames(H) {
           });
       },
       media: (r, { hints }) => {
-        const sec = 1 + 5 * hints;
-        return `<button class="btn primary" data-clip="${r.url}" data-sec="${sec}">▶ Play ${sec}s</button> ${hints < 3 ? `<button class="btn soft" id="hint">Hint: +5s</button>` : ""}`;
+        const sec = lv(3, 1, 1) + 5 * hints;
+        return `<button class="btn primary" data-clip="${r.url}" data-sec="${sec}">▶ Play ${sec}s</button> ${hints < lv(3, 3, 1) ? `<button class="btn soft" id="hint">Hint: +5s</button>` : ""}`;
       },
     }),
     voice: make({
