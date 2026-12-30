@@ -1,5 +1,6 @@
 /* looping background music: put your file at assets/bgm.mp3 */
 import { clipPlaying } from "./games.js";
+import { icon } from "./icons.js";
 
 const read = (key, fallback) => {
   try {
@@ -47,7 +48,10 @@ function connectGain() {
 }
 function sync() {
   const audible = on && volume > 0;
-  btn.textContent = audible ? "🔊" : "🔇";
+  if (btn.dataset.state !== String(audible)) {
+    btn.dataset.state = String(audible);
+    btn.innerHTML = icon(audible ? "soundOn" : "soundOff");
+  }
   btn.title = on ? "Music on" : "Music off";
   /* silent when the page is in the background, or while a music round or clip is on screen */
   const want =

@@ -9,6 +9,7 @@ const M =
       const [n, d, c] = s.split("|");
       return { id: i + 1, n, c, d: d.split("-").map(Number) };
     });
+export const NAMES = M.map((m) => m.n);
 const TITLES = [
   "Generation",
   "Rising",
@@ -433,7 +434,7 @@ export function guessGames(H) {
       ms: done.reduce((n, e) => n + Math.max(0, e[1]), 0),
     };
   };
-  function make({ name, icon, how, secs = 180, rounds, options = memberOpts, media }) {
+  function make({ name, icon, how, secs = 180, rounds, options = memberOpts, media, review }) {
     return {
       name,
       icon,
@@ -444,6 +445,20 @@ export function guessGames(H) {
         "Top 3 win 3, 2 and 1 badges.",
       ],
       init: () => ({}),
+      recap(g) {
+        const answers = H.arr(g.secret.answers),
+          done = (H.playOf(H.uid()) || {}).d || {};
+        return H.arr(g.cfg.rounds).map((r, i) => {
+          const choices = r.opts ? H.arr(r.opts) : options(),
+            label = choices.find((o) => o.v === answers[i])?.label || "";
+          return {
+            q: `Round ${i + 1}`,
+            a: label,
+            ...(review ? review(r, answers[i], label) : {}),
+            ok: done[i] == null ? null : done[i] >= 0,
+          };
+        });
+      },
       async setup() {
         const r = await rounds();
         return {
@@ -476,7 +491,7 @@ export function guessGames(H) {
           opts = narrow[i] = narrow[i] || shuffle([opts.find((o) => o.v === ans), ...shuffle(opts.filter((o) => o.v !== ans)).slice(0, opts.length > 4 ? 5 : 2)]);
         const v = media(list[i], { missed, hints, ans });
         return {
-          html: `<div class="game-box"><p class="sub">ROUND ${i + 1} OF ${list.length}</p>${v}${name === "Badge Vault" && lv(false, false, true) ? typeBox : `<div class="guess-grid ${opts.length <= 6 ? "few" : ""}">${opts.map((o) => `<button class="choice" data-g="${o.v}" ${missed.includes(o.v) ? "disabled" : ""}>${esc(o.label)}</button>`).join("")}</div>`}<button class="btn ghost small" id="skip">Skip round</button></div>`,
+          html: `<div class="game-box"><p class="sub">Round ${i + 1} of ${list.length}</p>${v}${name === "Badge Vault" && lv(false, false, true) ? typeBox : `<div class="guess-grid ${opts.length <= 6 ? "few" : ""}">${opts.map((o) => `<button class="choice" data-g="${o.v}" ${missed.includes(o.v) ? "disabled" : ""}>${esc(o.label)}</button>`).join("")}</div>`}<button class="btn ghost small" id="skip">Skip round</button></div>`,
           bind() {
             /* show the effect first, then move on */
             const reply = (patch) => {
@@ -545,10 +560,10 @@ export function guessGames(H) {
   const info = (a, g) => {
     const x = M[a - 1],
       y = M[g - 1],
-      cell = (ok, h) => `<td class="${ok ? "hit" : ""}">${h}</td>`,
+      cell = (ok, label, h) => `<td class="${ok ? "hit" : ""}" data-k="${label}">${h}</td>`,
       arrow = (t, u) => (t === u ? "" : `<b>${t > u ? "▲ higher" : "▼ lower"}</b>`),
       shared = Object.keys(UNITS).filter((u) => UNITS[u].includes(a) && UNITS[u].includes(g));
-    return `<tr><th>${y.n}</th>${cell(a === g, `S${g} ${arrow(a, g)}`)}${cell(age(a) === age(g), `${y.d[2]}/${y.d[1]}/${y.d[0]} ${age(a) === age(g) ? "" : `<b>${age(a) > age(g) ? "▲ born later" : "▼ born earlier"}</b>`}`)}${cell(x.c === y.c, y.c)}${cell(shared.length, shared.join(", ") || "No shared unit")}</tr>`;
+    return `<tr><th>${y.n}</th>${cell(a === g, "S number", `S${g} ${arrow(a, g)}`)}${cell(age(a) === age(g), "Birthday (D/M/Y)", `${y.d[2]}/${y.d[1]}/${y.d[0]} ${age(a) === age(g) ? "" : `<b>${age(a) > age(g) ? "▲ born later" : "▼ born earlier"}</b>`}`)}${cell(x.c === y.c, "Nationality", y.c)}${cell(shared.length, "Same unit", shared.join(", ") || "No shared unit")}</tr>`;
   };
   const names = (ids) => ids.map((id) => ({ v: id, label: M[id - 1].n }));
   const DIMS = [
@@ -582,6 +597,7 @@ export function guessGames(H) {
           return { show: { u, opts: names(shuffle([...shuffle(group(u)).slice(0, lv(3, 3, 5)), out])) }, ans: out };
         }),
     media: (r) => `<h3>Who is not in ${esc(r.u)}?</h3>`,
+    review: (r) => ({ q: `Who is not in ${r.u}?` }),
   });
   const elder = make({
     name: "Haus Elder",
@@ -597,6 +613,13 @@ export function guessGames(H) {
         return { show: { opts: names(ids) }, ans: ids.reduce((a, b) => (age(b) < age(a) ? b : a)) };
       }),
     media: () => `<h3>Who is the oldest?</h3>`,
+    review: (r, ans, label) => {
+      const [y, m, d] = M[ans - 1].d;
+      return {
+        q: `Oldest of ${H.arr(r.opts).map((o) => o.label).join(", ")}`,
+        a: `${label}, born ${d}/${m}/${y}`,
+      };
+    },
   });
   function textGame(name, icon, how, bank) {
     return make({
@@ -608,13 +631,19 @@ export function guessGames(H) {
         fresh(typeof bank === "function" ? bank() : bank, (r) => r[0], 10, shuffle)
           .map(([q, ...o]) => {
             /* hard: top up to 6 choices with answers of the same kind */
-            const kind = bank === NONSENSE ? bank.map((b) => b[1]) : KINDS.find((k) => k.includes(o[0]));
+            /* riddles only borrow answers when the question is about a thing and every choice is one */
+            const thing = (x) => /^(a|an) /i.test(x),
+              kind =
+                bank === NONSENSE
+                  ? /^What (?!kind)/.test(q) && o.every((x) => thing(x) || /^(the|your) /i.test(x)) && bank.map((b) => b[1]).filter(thing)
+                  : KINDS.find((k) => k.includes(o[0]));
             if (lv(false, false, true) && kind && !o.some((x) => q.includes(x)))
               o = [...o, ...shuffle([...new Set(kind)].filter((x) => !o.includes(x))).slice(0, 6 - o.length)];
             const m = shuffle(o);
             return { show: { q, opts: m.map((label, v) => ({ v, label })) }, ans: m.indexOf(o[0]) };
           }),
       media: (r) => `<h3>${esc(r.q)}</h3>`,
+      review: (r) => ({ q: r.q }),
     });
   }
   /* Dimension Sort: drag all 24 members into the four dimensions (mouse, pen or touch; tap-then-tap also works) */
@@ -785,6 +814,15 @@ export function guessGames(H) {
         "Top 3 win 3, 2 and 1 badges.",
       ],
       init: () => ({}),
+      recap(g) {
+        const right = H.arr(g.secret.answers),
+          mine = (H.playOf(H.uid()) || {}).ans || {};
+        return H.arr(g.cfg.rounds).map((r, i) => ({
+          q: r.song ? `${r.song}: after “${r.line}”` : r.line,
+          a: H.arr(r.opts)[right[i]],
+          ok: mine[i] == null ? null : mine[i] === right[i],
+        }));
+      },
       async setup() {
         const r = await lyricRounds(kind, shuffle);
         if (!r.length) throw new Error("Add more songs to lyrics.js to play this game.");
@@ -804,7 +842,7 @@ export function guessGames(H) {
         if (!q)
           h += `<h3>All done!</h3><p class="sub">${score(g, H.uid())} of ${list.length} correct. Waiting for the others…</p>`;
         else
-          h += `<p class="sub">QUESTION ${i + 1} OF ${list.length}</p>${q.song ? `<p class="mode-pill">${esc(q.song)}</p>` : ""}<div class="math-q lyric">${esc(q.line).replace(/\n/g, "<br>")}</div><p class="sub">${kind === "next" ? "What comes next?" : "Which song is this?"}</p><div class="choice-grid lyric-choices">${H.arr(
+          h += `<p class="sub">Question ${i + 1} of ${list.length}</p>${q.song ? `<p class="mode-pill">${esc(q.song)}</p>` : ""}<div class="math-q lyric">${esc(q.line).replace(/\n/g, "<br>")}</div><p class="sub">${kind === "next" ? "What comes next?" : "Which song is this?"}</p><div class="choice-grid lyric-choices">${H.arr(
             q.opts,
           )
             .map((o, k) => `<button class="choice" data-ly="${k}">${esc(o)}</button>`)
@@ -850,33 +888,80 @@ export function guessGames(H) {
     };
   }
   const picks = (g, uid) => (H.playOf(uid) || {}).g || {};
+  /* COMO on the winning member -> points. Splitting is safer, going all in pays most */
+  const pays = (como) => Math.round(Math.sqrt(como * 10));
+  /* everyone's COMO for both members of vote i */
+  const gravityTotals = (ps, i) =>
+    ps.reduce(
+      (t, p) => {
+        const x = picks(null, p.uid)[i];
+        if (x != null) [t.a, t.b, t.n] = [t.a + x, t.b + 10 - x, t.n + 1];
+        return t;
+      },
+      { a: 0, b: 0, n: 0 },
+    );
+  /* my points for one vote. Fewer than two voters: no majority to predict */
+  const gravityPoints = (t, x) => {
+    if (x == null || t.n < 2) return 0;
+    return pays(t.a > t.b ? x : t.b > t.a ? 10 - x : Math.max(x, 10 - x));
+  };
   const gravity = {
     name: "Grand Gravity",
     icon: "🗳️",
     mode: "Everyone votes",
     how: [
-      "Five votes. Pick the member you think MOST players will pick.",
-      "You score when your vote matches the majority.",
+      "Five votes. Split 10 COMO between two members, backing the one you think the room will back most.",
+      "The member with more COMO from everyone wins. You score for the COMO you put on her.",
+      "All 10 on the winner pays 10 points, but 0 if she loses. Splitting 5 and 5 pays 7 either way.",
       "Top 3 win 3, 2 and 1 badges.",
     ],
     init: () => ({}),
+    recap(g) {
+      return H.arr(g.cfg.pairs).map((pair, i) => {
+        const t = gravityTotals(H.players(), i),
+          x = picks(g, H.uid())[i],
+          [a, b] = pair.map((id) => M[id - 1].n);
+        return {
+          q: `${a} or ${b}?`,
+          a: `${a} ${t.a}, ${b} ${t.b}${x == null ? "" : ` · you put ${x} and ${10 - x} for ${gravityPoints(t, x)} points`}`,
+          ok: x == null ? null : gravityPoints(t, x) >= 7,
+        };
+      });
+    },
     setup() {
       const p = shuffle(all);
-      return { secs: 90, cfg: { pairs: [0, 1, 2, 3, 4].map((i) => [p[i * 2], p[i * 2 + 1]]) }, secret: {} };
+      return { secs: 120, cfg: { pairs: [0, 1, 2, 3, 4].map((i) => [p[i * 2], p[i * 2 + 1]]) }, secret: {} };
     },
     render(g) {
-      const i = ent(picks(g, H.uid())).length,
+      const gs = H.gs(),
+        i = ent(picks(g, H.uid())).length,
         pair = H.arr(g.cfg.pairs)[i];
+      if (!pair)
+        return {
+          html: `<div class="game-box"><h3>Votes are in</h3><p class="sub">Waiting for the others…</p></div>`,
+          bind() {},
+        };
+      if (gs.voteRound !== i) [gs.voteRound, gs.como] = [i, 5];
+      const side = (id, como, step) =>
+        `<div class="gravity-side"><img src="${art(id)}" alt=""><strong>${M[id - 1].n}</strong><b>${como} COMO</b><small>${pays(como)} points if she wins</small><button class="btn soft" data-como="${step}" ${como >= 10 ? "disabled" : ""} aria-label="One more COMO for ${M[id - 1].n}">+1</button></div>`;
       return {
-        html: `<div class="game-box">${pair ? `<p class="sub">VOTE ${i + 1} OF 5</p><h3>Who gets the Gravity?</h3><div class="guess-grid few">${pair.map((id) => `<button class="choice" data-v="${id}"><img class="vote-pic" src="${art(id)}" alt="">${M[id - 1].n}</button>`).join("")}</div>` : `<h3>Votes are in</h3><p class="sub">Waiting for the others…</p>`}</div>`,
+        html: `<div class="game-box"><p class="sub">Vote ${i + 1} of 5</p><h3>Who gets the Gravity?</h3><div class="gravity">${side(pair[0], gs.como, 1)}${side(pair[1], 10 - gs.como, -1)}</div><button class="btn primary" id="castVote">Lock in ${gs.como} and ${10 - gs.como}</button></div>`,
         bind() {
-          app.querySelectorAll("[data-v]").forEach(
+          app.querySelectorAll("[data-como]").forEach(
             (b) =>
               (b.onclick = () => {
-                H.myWrite({ ["g/" + i]: +b.dataset.v });
-                H.later(150);
+                gs.como = Math.min(10, Math.max(0, gs.como + +b.dataset.como));
+                H.later(0);
               }),
           );
+          app.querySelector("#castVote").onclick = () => {
+            if (gs.locked) return;
+            gs.locked = true;
+            H.myWrite({ ["g/" + i]: gs.como }).then(() => {
+              gs.locked = false;
+              H.later(0);
+            });
+          };
         },
       };
     },
@@ -886,16 +971,13 @@ export function guessGames(H) {
     resolve(g, ps) {
       const sc = {};
       H.arr(g.cfg.pairs).forEach((pair, i) => {
-        const n = pair.map((id) => ps.filter((p) => picks(g, p.uid)[i] === id).length);
-        ps.forEach((p) => {
-          const k = pair.indexOf(picks(g, p.uid)[i]);
-          if (k >= 0 && n[k] === Math.max(...n) && n[k] > 1) sc[p.uid] = (sc[p.uid] || 0) + 1;
-        });
+        const t = gravityTotals(ps, i);
+        ps.forEach((p) => (sc[p.uid] = (sc[p.uid] || 0) + gravityPoints(t, picks(g, p.uid)[i])));
       });
       return rank(
         ps,
         (p) => sc[p.uid] || 0,
-        (p) => `${sc[p.uid] || 0} of 5 with the majority`,
+        (p) => `${sc[p.uid] || 0} of 50 points`,
       );
     },
   };
@@ -906,7 +988,7 @@ export function guessGames(H) {
     icon: "🃏",
     mode: "Everyone for themselves",
     how: [
-      "Flip two Objekt cards to find the same member. There are 8 pairs. The two cards can be different objekts, even from different seasons.",
+      "Flip two cards to find a matching pair: both show the same Objekt. There are 6 pairs on Easy, 8 on Normal and 10 on Hard.",
       "Most pairs wins. Ties go to whoever finished first.",
       "Top 3 win 3, 2 and 1 badges.",
     ],
@@ -977,6 +1059,134 @@ export function guessGames(H) {
       sorted.map((p) => H.mkLine(p, `${text(p)}${aw[p.uid] ? ` · ${aw[p.uid]} 🏅` : ""}`)),
     );
   }
+  /* Assemble!: pick every member of a unit or dimension */
+  const teamPicks = (uid) => ent((H.playOf(uid) || {}).a);
+  const picksOf = (text) => String(text).split(",").filter(Boolean).map(Number);
+  const judge = (team, chosen) => {
+    const right = chosen.filter((id) => team.includes(id)).length;
+    return {
+      right,
+      wrong: chosen.length - right,
+      missed: team.filter((id) => !chosen.includes(id)),
+      points: Math.max(0, right - (chosen.length - right)),
+    };
+  };
+  const teamScore = (g, uid) => {
+    const teams = H.arr(g.secret.answers);
+    return teamPicks(uid).reduce((n, [i, text]) => n + judge(picksOf(teams[+i]), picksOf(text)).points, 0);
+  };
+  const assemble = {
+    name: "Assemble!",
+    icon: "📣",
+    mode: "Everyone plays at once",
+    how: [
+      "A unit or a dimension is called. Tap every member who belongs to it, then press Lock in.",
+      "Each right member is +1 and each wrong member is -1. A round never goes below 0, and only locked rounds count.",
+      "Easy has 3 rounds, Normal 4 and Hard 5. Hard doesn't tell you how many members to find.",
+      "Most points wins. Ties go to whoever finished first. Top 3 win 3, 2 and 1 badges.",
+    ],
+    init: () => ({}),
+    recap(g) {
+      const teams = H.arr(g.secret.answers),
+        mine = Object.fromEntries(teamPicks(H.uid()));
+      return H.arr(g.cfg.rounds).map((r, i) => {
+        const team = picksOf(teams[i]),
+          result = mine[i] == null ? null : judge(team, picksOf(mine[i]));
+        return {
+          q: r.name,
+          a: team.map((id) => M[id - 1].n).join(", "),
+          ok: result ? !result.wrong && !result.missed.length : null,
+        };
+      });
+    },
+    setup() {
+      let names = [...Object.keys(UNITS), ...DIMS.map((d) => d[0])];
+      /* easy: the big units are left out */
+      if (lv(true, false, false)) names = names.filter((n) => group(n).length <= 6);
+      const called = fresh(names, (n) => "team " + n, lv(3, 4, 5), shuffle);
+      return {
+        secs: 150,
+        cfg: { rounds: called.map((n) => ({ name: n, size: group(n).length, dim: !UNITS[n] })) },
+        secret: { answers: called.map((n) => group(n).join(",")) },
+      };
+    },
+    render(g) {
+      const gs = H.gs(),
+        list = H.arr(g.cfg.rounds),
+        teams = H.arr(g.secret.answers),
+        done = teamPicks(H.uid()),
+        i = done.length,
+        round = list[i];
+      let recap = "";
+      if (i) {
+        const last = judge(picksOf(teams[i - 1]), picksOf(done[i - 1][1]));
+        recap = `<p class="sub recap">${esc(list[i - 1].name)}: ${last.right} right, ${last.wrong} wrong${last.missed.length ? ` · missed ${last.missed.map((id) => M[id - 1].n).join(", ")}` : " · full lineup!"}</p>`;
+      }
+      if (!round)
+        return {
+          html: `<div class="game-box"><h3>All assembled</h3>${recap}<p class="sub">You scored ${teamScore(g, H.uid())} points. Waiting for the others…</p></div>`,
+          bind() {},
+        };
+      if (gs.selRound !== i) [gs.selRound, gs.sel, gs.note] = [i, [], ""];
+      const counted = !lv(false, false, true),
+        sel = gs.sel;
+      const count = counted ? `${sel.length} of ${round.size} picked` : `${sel.length} picked`;
+      return {
+        html: `<div class="game-box assemble"><p class="sub">Round ${i + 1} of ${list.length}</p>${recap}<h3>Assemble ${round.dim ? "the " + esc(round.name) + " dimension" : esc(round.name)}!</h3><p class="sub">${gs.note || (counted ? `Find all ${round.size} members.` : "Find every member. How many? You tell us.")}</p><div class="pick-grid">${M.map(
+          (m) =>
+            `<button class="pick ${sel.includes(m.id) ? "on" : ""}" data-pickm="${m.id}" aria-pressed="${sel.includes(m.id)}"><img src="${H.memberImg(m.id)}" alt=""><span>${m.n}</span></button>`,
+        ).join(
+          "",
+        )}</div><div class="pick-bar"><span>${count}</span><button class="btn primary" id="lockTeam">${sel.length ? "Lock in" : "Skip round"}</button></div></div>`,
+        bind() {
+          app.querySelectorAll("[data-pickm]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                if (gs.locked) return;
+                const id = +b.dataset.pickm,
+                  at = sel.indexOf(id);
+                gs.note = "";
+                if (at >= 0) sel.splice(at, 1);
+                else if (counted && sel.length >= round.size) gs.note = `You already have ${round.size}. Tap one to remove it.`;
+                else sel.push(id);
+                H.later(0);
+              }),
+          );
+          const lock = app.querySelector("#lockTeam");
+          lock.onclick = () => {
+            if (gs.locked || teamPicks(H.uid()).length > i) return;
+            gs.locked = true;
+            const team = picksOf(teams[i]),
+              result = judge(team, sel),
+              at = H.now();
+            answerEffect(!result.wrong && !result.missed.length, lock);
+            setTimeout(() => {
+              gs.locked = false;
+              if (H.gs() !== gs) return;
+              H.myWrite({ ["a/" + i]: sel.join(","), last: at });
+              H.later(150);
+            }, 600);
+          };
+        },
+      };
+    },
+    host(g, ps) {
+      const n = H.arr(g.cfg.rounds).length;
+      if ((ps.length && ps.every((p) => teamPicks(p.uid).length >= n)) || H.timeUp(g)) H.resolveNow();
+    },
+    resolve(g, ps) {
+      const n = H.arr(g.cfg.rounds).length,
+        most = H.arr(g.secret.answers).reduce((sum, t) => sum + picksOf(t).length, 0),
+        end = (p) => (teamPicks(p.uid).length >= n && (H.playOf(p.uid) || {}).last) || Number.MAX_SAFE_INTEGER;
+      return rank(
+        ps,
+        (p) => teamScore(g, p.uid),
+        (p) => `${teamScore(g, p.uid)} of ${most} points`,
+        (a, b) => end(a) - end(b),
+      );
+    },
+  };
+
   /* extra tripleS Quiz questions; the first option is always the right one */
   const tripleQuestions = () => {
     const out = [],
@@ -1049,6 +1259,8 @@ export function guessGames(H) {
   };
   return {
     tripleQuestions,
+    dimensionOf: (id) => DIMS[dimOf(id) - 1][0],
+    assemble,
     dimension,
     unit,
     elder,
@@ -1094,6 +1306,7 @@ export function guessGames(H) {
             ]);
             return { show: { boxes, opts: words.map((w, i) => ({ v: i, label: w })) }, ans: words.indexOf(word) };
           }),
+      review: (r) => ({ q: `Boxes: ${H.arr(r.boxes).map((b) => b.n).join(", ")}` }),
       media: (r) =>
         `<div class="vault">${H.arr(r.boxes)
           .map(
@@ -1107,6 +1320,7 @@ export function guessGames(H) {
       icon: "🔍",
       how: "Name the member from a close-up. Each wrong guess zooms out.",
       rounds: async () => pics(),
+      review: (r) => ({ pic: H.memberImg(r.id) }),
       media: (r, { missed }) =>
         `<div class="zoom"><img src="${art(r.id)}" style="transform:scale(${Math.max(1, lv(3, 6, 10) - missed.length)})" alt="mystery member"></div>`,
     }),
@@ -1116,6 +1330,7 @@ export function guessGames(H) {
       how: "Find the secret member. Arrows show whether the secret S number or birth date is higher or lower.",
       secs: 240,
       rounds: async () => pics().slice(0, 3),
+      review: (r) => ({ pic: H.memberImg(r.id) }),
       media: (r, { missed, ans }) =>
         `<div class="scroll"><table class="dle"><tr><th>Guess</th><th>S number</th><th>Birthday (D/M/Y)</th><th>Nationality</th><th>Same unit</th></tr>${missed.map((g) => info(ans, g)).join("")}</table></div>`,
     }),
@@ -1155,6 +1370,7 @@ export function guessGames(H) {
       secs: 90,
       options: () => M.map((m) => ({ v: m.id, label: "S" + m.id })),
       rounds: async () => pics(),
+      review: (r) => ({ pic: H.memberImg(r.id) }),
       media: (r) => `<div class="zoom"><img src="${art(r.id)}" alt="member"></div>`,
     }),
   };

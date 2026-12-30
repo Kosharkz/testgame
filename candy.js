@@ -3,20 +3,21 @@ import { lv } from "./level.js";
 const LOGO = "assets/triples-logo.png",
   SIZE = 500,
   PAD = 30,
-  TOL = 14,
   GOAL = 0.9,
   MAX_CRACKS = 3,
   MAX_SPEED = 1.2; /* px per millisecond */
-let shapeCache = null;
+const shapes = {};
 
 /* turn the logo picture into the list of line pixels the player has to trace */
 function loadShape() {
+  /* how far from a line still counts: kept per difficulty */
+  const r = lv(20, 14, 10);
   return (
-    shapeCache ||
-    (shapeCache = new Promise((done, fail) => {
+    shapes[r] ||
+    (shapes[r] = new Promise((done, fail) => {
       const img = new Image();
       img.onerror = () => {
-        shapeCache = null;
+        delete shapes[r];
         fail(new Error("missing logo"));
       };
       img.onload = () => {
@@ -78,21 +79,21 @@ function loadShape() {
             if (at(a, b) && !(at(a - 1, b) && at(a + 1, b) && at(a, b - 1) && at(a, b + 1))) pts.push(a, b);
         /* near = every pixel where the needle is still "on the line" */
         const near = new Uint8Array(W * H);
-        for (let i = 0; i < pts.length; i += 2) disc(W, H, pts[i], pts[i + 1], (j) => (near[j] = 1));
+        for (let i = 0; i < pts.length; i += 2) disc(W, H, pts[i], pts[i + 1], r, (j) => (near[j] = 1));
         const index = new Map();
         for (let i = 0; i < pts.length; i += 2) index.set(pts[i + 1] * W + pts[i], i / 2);
-        done({ W, H, pts, near, index });
+        done({ W, H, pts, near, index, r });
       };
       img.src = LOGO;
     }))
   );
 }
-function disc(W, H, cx, cy, fn) {
-  for (let dy = -lv(20, 14, 10); dy <= lv(20, 14, 10); dy++)
-    for (let dx = -lv(20, 14, 10); dx <= lv(20, 14, 10); dx++) {
+function disc(W, H, cx, cy, r, fn) {
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++) {
       const a = cx + dx,
         b = cy + dy;
-      if (dx * dx + dy * dy <= lv(20, 14, 10) * lv(20, 14, 10) && a >= 0 && b >= 0 && a < W && b < H) fn(b * W + a);
+      if (dx * dx + dy * dy <= r * r && a >= 0 && b >= 0 && a < W && b < H) fn(b * W + a);
     }
 }
 
@@ -137,7 +138,7 @@ export function candyGame(H) {
           H.myWrite({ cp: pct(st), cr: st.cracks });
         };
         const carve = (a, b) =>
-          disc(W, Ht, a, b, (j) => {
+          disc(W, Ht, a, b, shape.r, (j) => {
             const i = index.get(j);
             if (i !== undefined && !st.hit[i]) {
               st.hit[i] = 1;
@@ -235,7 +236,7 @@ export function candyGame(H) {
     mode: "Everyone plays at once",
     how: [
       "Carve the tripleS logo out of the candy: press on a line and trace along it. You can lift your finger any time.",
-      "Slipping off the line or moving too fast cracks the candy. 3 cracks and it breaks.",
+      "Slipping off the line or moving too fast cracks the candy. It breaks after 5 cracks on Easy, 3 on Normal and 1 on Hard.",
       "Carve 90% of the lines to finish.",
       "The first 3 to finish win 3, 2 and 1 badges.",
     ],

@@ -43,7 +43,7 @@ function hostStep(room, tb) {
     H.hostWrite({ "game/tb": { phase: "flipped", tied: left, round: tb.round, coin, stuck, until: H.now() + 3500 } });
   } else if (tb.phase === "flipped" && late) {
     if (here.length > 1) H.hostWrite({ "game/tb": stage("coin", here, tb.round + 1, { stuck: tb.stuck }) });
-    else H.hostWrite({ "history/tbcoin": { title: "Coin flip", pts: { [here[0]]: 1 }, winners: here, headline: "Tiebreaker won", winnerNames: room.players[here[0]].name || "Player" }, "game/tb": null, "game/phase": "champion" });
+    else H.hostWrite({ "history/tbcoin": { title: "Coin flip", pts: { [here[0]]: 1 }, winners: here, headline: "Tiebreaker won", noWin: true, winnerNames: room.players[here[0]].name || "Player" }, "game/tb": null, "game/phase": "champion" });
   }
 }
 
@@ -65,7 +65,7 @@ export function initExtras(helpers) {
         pct = Math.round(((g.gi + part) / total) * 100),
         secs = timed ? Math.max(0, Math.ceil((g.endsAt - H.now()) / 1000)) : 0,
         state = timed ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} left` : g.phase === "play" ? "in progress" : g.phase === "intro" ? "starting soon" : "round over";
-      bar.innerHTML = `<span>${(room.level || "normal").toUpperCase()} · Game ${g.gi + 1} of ${total} · ${pct}% · ${state}</span><i class="${g.phase === "play" && !timed ? "busy" : ""}" style="width:${pct}%"></i>`;
+      bar.innerHTML = `<span>${(room.level || "normal").replace(/^./, (c) => c.toUpperCase())} · Game ${g.gi + 1} of ${total} · ${pct}% · ${state}</span><i class="${g.phase === "play" && !timed ? "busy" : ""}" style="width:${pct}%"></i>`;
     }
 
     /* 3, 2, 1 */
@@ -88,7 +88,7 @@ export function initExtras(helpers) {
     box.hidden = !tb;
     if (!tb) return (lastHtml = "");
     tb.tied = Object.values(tb.tied || {});
-    if (isHost) hostStep(room, tb);
+    if (isHost && !H.someoneAway()) hostStep(room, tb);
     const id = `${g.key}-${tb.phase}${tb.round}`,
       me = room.players?.[uid],
       mine = me?.tb?.id === id ? me.tb : null,
@@ -99,7 +99,7 @@ export function initExtras(helpers) {
       [300, 420, 560].forEach((f, i) => beep(f, 0.12, "square", i * 0.1));
     }
     let body;
-    if (tb.phase === "flipped") body = `<h2>🪙 ${tb.coin.toUpperCase()}</h2><p>${tb.tied.length > 1 ? `Still tied: ${names}` : `${names} wins the tiebreaker!`}</p>`;
+    if (tb.phase === "flipped") body = `<h2>🪙 ${tb.coin === "heads" ? "Heads" : "Tails"}</h2><p>${tb.tied.length > 1 ? `Still tied: ${names}` : `${names} wins the tiebreaker!`}</p>`;
     else if (!mineTurn || mine) body = `<h2>Tiebreaker</h2><p>Waiting for ${names}…</p>`;
     else body = `<h2>Coin flip</h2><p>Only one can win. Call it.</p><button data-call="heads">Heads</button> <button data-call="tails">Tails</button>`;
     if (body !== lastHtml) {
@@ -163,8 +163,9 @@ export function diceGame(D) {
           if (n) pts[p.uid] = choice(p.uid).side === side ? n : -n;
           return D.mkLine(p, n ? `Bet ${n} on ${choice(p.uid).side} · ${pts[p.uid] > 0 ? "+" : ""}${pts[p.uid]}` : "Did not gamble");
         });
-      const out = D.finish(`🎲 ${dice[0]} + ${dice[1]} = ${side.toUpperCase()}`, {}, lines, { pts });
+      const out = D.finish(`🎲 ${dice[0]} + ${dice[1]} = ${side}`, {}, lines, { pts });
       out.winners = Object.keys(pts).filter((u) => pts[u] > 0);
+      out.noWin = true;
       return out;
     },
   };
