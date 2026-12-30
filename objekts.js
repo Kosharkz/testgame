@@ -12,6 +12,7 @@
    Names are case-sensitive on GitHub Pages.
    A member with nothing listed uses assets/objekts/s1.jpg (etc.), or the portrait.
 */
-export const OBJEKTS = [
-
-];
+/* Divine02: every member (S1 to S24), objekts 101Z to 108Z */
+export const OBJEKTS = [];
+for (let s = 1; s <= 24; s++)
+  for (let n = 101; n <= 108; n++) OBJEKTS.push(`Divine02/S${s}-${n}Z.jpg`);

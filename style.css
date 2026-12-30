@@ -2017,3 +2017,8 @@ footer {
 .levels{display:flex;gap:14px;justify-content:center;margin:10px 0;font-weight:700}
 .type-answer{display:flex;gap:8px;max-width:420px;margin:16px auto}.type-answer input{flex:1;min-width:0;font-size:16px;padding:10px;background:#101012;color:#f4f1ea;border:1px solid #3a3a40;border-radius:6px}
 .home-wide .menu .action-card:last-child{grid-column:1/-1}
+
+/* objekt pictures: trim the side strip, which shows the name and S number */
+.zoom img{width:120%;max-width:none;height:auto;min-height:100%;transform-origin:42% 30%}
+.vault .crop{display:block;width:80px;height:80px;overflow:hidden}.vault .crop img{width:120%;max-width:none;height:auto;min-height:100%}
+.dim-chip img,.vote-pic{object-fit:cover;object-position:left top}

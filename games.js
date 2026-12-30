@@ -1,6 +1,6 @@
 import { answerEffect } from "./fx.js";
 import { level } from "./sfx.js";
-import { lv, typeBox, bindType, same } from "./level.js";
+import { lv, typeBox, bindType, same, fresh } from "./level.js";
 // name | birth date | country
 const M =
   `SeoYeon|2003-08-06|KR,HyeRin|2007-04-12|KR,JiWoo|2005-10-24|KR,ChaeYeon|2004-12-04|KR,YooYeon|2001-02-09|KR,SooMin|2007-10-03|KR,NaKyoung|2002-10-13|KR,YuBin|2005-02-03|KR,Kaede|2005-12-20|JP,DaHyun|2003-01-08|KR,Kotone|2004-03-10|JP,YeonJi|2008-01-08|KR,Nien|2003-06-02|TW,SoHyun|2002-10-13|KR,Xinyu|2002-05-25|CN,Mayu|2002-05-12|JP,Lynn|2006-04-12|JP,JooBin|2009-01-16|KR,HaYeon|2007-08-01|KR,ShiOn|2006-04-03|KR,ChaeWon|2007-05-02|KR,Sullin|2006-11-30|TH,SeoAh|2010-06-11|KR,JiYeon|2004-02-13|KR`
@@ -203,6 +203,13 @@ async function objektLibrary() {
   try {
     const { OBJEKTS } = await import("./objekts.js");
     for (const file of OBJEKTS || []) {
+      /* an online picture: "S1|Atom01|https://..." (nothing to upload) */
+      const [who, season, url] = String(file).split("|");
+      if (/^https:\/\//i.test(url || "")) {
+        const n = +who.replace(/\D/g, "");
+        if (n >= 1 && n <= 24) (lib[n] = lib[n] || []).push({ src: url, tag: season });
+        continue;
+      }
       const parts = String(file).split("/"),
         name = parts.pop(),
         m = name.match(/(?:^|[^a-z])s(\d{1,2})(?!\d)/i),
@@ -215,11 +222,11 @@ async function objektLibrary() {
   }
   return lib;
 }
-/* two cards for one member: different objekts when there are several, from different seasons when possible */
+/* one random objekt per member, used on both cards, so a match is the exact same picture */
 function pickPair(id, list, shuffle) {
-  const [a, ...rest] = shuffle(list),
-    b = rest.find((x) => x.tag !== a.tag) || rest[0] || a;
-  return [a, b].map((c) => ({ m: id, src: c?.src || null, tag: c?.tag || null }));
+  const c = shuffle(list)[0],
+    card = { m: id, src: c?.src || null, tag: c?.tag || null };
+  return [card, { ...card }];
 }
 
 // question, correct answer, three wrong answers
@@ -266,56 +273,65 @@ const GG = [
   ["What is Girls' Generation's fandom called?", "SONE", "ONCE", "BLINK", "MY"],
 ];
 const NONSENSE = [
-  ["What has to be broken before you can use it?", "An egg", "A phone", "A chair", "A pencil"],
-  ["What has one eye but cannot see?", "A needle", "A pirate", "A camera", "A potato chip"],
-  ["What can travel around the world while staying in a corner?", "A stamp", "A plane", "A spider", "A globe"],
-  ["What has a thumb and four fingers but is not alive?", "A glove", "A statue", "A fork", "A rake"],
-  ["What gets bigger the more you take away from it?", "A hole", "A cake", "A bank account", "A shadow"],
-  ["What has many teeth but cannot bite?", "A zipper", "A dog", "A crocodile", "A baby"],
-  ["What has a head and a tail but no body?", "A coin", "A snake", "A comet", "A fish"],
-  ["What belongs to you but others use it more?", "Your name", "Your phone", "Your money", "Your bed"],
-  ["What can you hold without using your hands?", "Your breath", "A cup", "A grudge jar", "A spoon"],
-  ["What has legs but cannot walk?", "A table", "A puppy", "A robot", "A runner"],
-  ["What goes up and down but never moves?", "Stairs", "A lift", "A yo-yo", "A bird"],
-  ["What is full of holes but still holds water?", "A sponge", "A net", "A bucket", "A sieve"],
-  ["What has words but never speaks?", "A book", "A parrot", "A radio", "A teacher"],
-  ["What can fill a room but takes up no space?", "Light", "Water", "A sofa", "A balloon"],
-  ["What has a face and two hands but no arms?", "A clock", "A doll", "A mirror", "A mime"],
-  ["What runs but never walks?", "A river", "A turtle", "A baby", "A chair"],
-  ["What breaks if you say its name?", "Silence", "Glass", "A promise", "A record"],
-  ["The more of them you take, the more you leave behind. What are they?", "Footsteps", "Photos", "Coins", "Breaths"],
-  ["What has a bed but never sleeps?", "A river", "A nurse", "A cat", "A hotel"],
-  ["What has four wheels and flies?", "A garbage truck", "An aeroplane", "A sports car", "A skateboard"],
-  ["How many months have 30 days or more?", "11", "4", "7", "12"],
-  [
-    "A rooster lays an egg on a roof. Which way does it roll?",
-    "Roosters don't lay eggs",
-    "Left",
-    "Right",
-    "With the wind",
-  ],
-  [
-    "What weighs more: a kilo of feathers or a kilo of steel?",
-    "They weigh the same",
-    "Steel",
-    "Feathers",
-    "It depends on the colour",
-  ],
-  [
-    "What comes once in a minute, twice in a moment, never in a thousand years?",
-    "The letter M",
-    "A second",
-    "A blink",
-    "A birthday",
-  ],
   ["What has keys but can't open a door?", "A piano", "A janitor", "A map", "A safe"],
-  ["What gets wetter the more it dries?", "A towel", "The sun", "A desert", "A fan"],
-  ["What has a neck but no head?", "A bottle", "A giraffe", "A king", "A ghost"],
-  ["What goes up but never comes down?", "Your age", "A ball", "Rain", "A lift"],
-  ["Which month has 28 days?", "All of them", "February", "None", "Only leap years"],
-  ["What has hands but can't clap?", "A clock", "A baby", "A crab", "A glove"],
+  ["What gets wetter the more it dries?", "A towel", "The rain", "A sponge cake", "A fan"],
+  ["What has a neck but no head?", "A bottle", "A giraffe", "A shirt stand", "A ghost"],
+  ["What goes up but never comes down?", "Your age", "A balloon", "The rain", "A lift"],
+  ["Which month has 28 days?", "All of them", "February", "None of them", "Only leap months"],
+  ["What has hands but can't clap?", "A clock", "A statue", "A crab", "A glove"],
   ["What can you catch but not throw?", "A cold", "A ball", "A fish", "A frisbee"],
   ["What has teeth but never eats?", "A comb", "A shark", "A dentist", "A zombie"],
+  ["What can travel the world while staying in a corner?", "A stamp", "A pilot", "A spider", "A satellite"],
+  ["What has one eye but can't see?", "A needle", "A pirate", "A camera lid", "A potato chip"],
+  ["What gets bigger the more you take away?", "A hole", "A debt", "A cake", "A shadow"],
+  ["What belongs to you but others use it more?", "Your name", "Your phone", "Your money", "Your charger"],
+  ["What has legs but can't walk?", "A table", "A baby bird", "A snake", "A worm"],
+  ["What has many holes but still holds water?", "A sponge", "A net", "A bucket", "A strainer"],
+  ["What breaks as soon as you say its name?", "Silence", "A promise", "A glass", "A record"],
+  ["What goes up when rain comes down?", "An umbrella", "A river fish", "A cloud", "A raincoat price"],
+  ["What has cities but no houses?", "A map", "A desert", "A dream", "The moon"],
+  ["What can you hold without touching it?", "Your breath", "A ghost", "A shadow", "A laser"],
+  ["What has a head and a tail but no body?", "A coin", "A snake", "A comet", "A tadpole"],
+  ["What is always in front of you but can't be seen?", "The future", "Your nose", "The wind", "A window"],
+  ["What kind of room has no doors or windows?", "A mushroom", "A bathroom", "A darkroom", "A classroom"],
+  ["What has an ear but cannot hear?", "Corn", "A statue", "A teapot", "A wall"],
+  ["What has branches but no leaves or fruit?", "A bank", "A cactus", "A library card", "A river rock"],
+  ["What begins with T, ends with T and has T in it?", "A teapot", "A tent", "A toast", "A ticket"],
+  ["What can't be used until it is broken?", "An egg", "A pencil", "A phone", "A seal stamp"],
+  ["What has a bed but never sleeps?", "A river", "A hotel", "A baby", "A truck stop"],
+  ["What has words but never speaks?", "A book", "A parrot", "A mime", "A radio"],
+  ["What can fill a room but takes up no space?", "Light", "Furniture", "Water", "A crowd"],
+  ["What runs but never walks?", "Water", "A marathoner", "A cheetah", "A robot"],
+  ["What has four wheels and flies?", "A garbage truck", "An airplane", "A skateboard", "A drone"],
+  ["How many months have 28 days?", "12", "1", "2", "6"],
+  ["What weighs more: a kilo of feathers or a kilo of rocks?", "They weigh the same", "The rocks", "The feathers", "Depends on the bird"],
+  ["What comes once in a minute, twice in a moment, never in a thousand years?", "The letter M", "The second hand", "A heartbeat", "A full moon"],
+  ["What has a thumb and four fingers but is not alive?", "A glove", "A hand fan", "A mannequin foot", "A fork"],
+  ["What goes through towns and hills but never moves?", "A road", "A train", "The wind", "A bus"],
+  ["What is so fragile that saying it breaks it?", "Silence", "A secret", "A bubble", "An echo"],
+  ["What can you break without touching it?", "A promise", "A window", "A stick", "A plate"],
+  ["What gets shorter as it gets older?", "A candle", "A tree", "A shadow at noon", "A river"],
+  ["What has a ring but no finger?", "A telephone", "A bride", "A tree stump", "A boxer"],
+  ["What has an eye but lives in the sea air?", "A storm", "A lighthouse", "A seagull", "A sailor"],
+  ["What has stripes and goes up and down?", "A barcode on a lift", "A tiger on stairs", "A flag", "A zebra crossing"],
+  ["What can you serve but never eat?", "A tennis ball", "A salad", "A cake", "Soup"],
+  ["What word is spelled wrong in every dictionary?", "Wrong", "Dictionary", "Rhythm", "Misspell"],
+  ["What two things can you never eat for breakfast?", "Lunch and dinner", "Rice and soup", "Eggs and bread", "Salt and pepper"],
+  ["If a red house is made of red bricks, what is a greenhouse made of?", "Glass", "Green bricks", "Leaves", "Green wood"],
+  ["Where does today come before yesterday?", "In a dictionary", "In Australia", "On a plane", "In a time zone"],
+  ["What is at the end of a rainbow?", "The letter W", "A pot of gold", "The sun", "A leprechaun"],
+  ["What kind of band never plays music?", "A rubber band", "A rock band", "A marching band", "A boy band"],
+  ["What building has the most stories?", "A library", "A skyscraper", "A hotel", "A castle"],
+  ["What has a tongue but cannot taste?", "A shoe", "A frog statue", "A bell tower", "A robot"],
+  ["What goes up and down without moving?", "Stairs", "A lift", "A yo-yo", "A seesaw"],
+  ["Which letter holds a lot of water?", "C", "H", "O", "W"],
+  ["What has 13 hearts but no organs?", "A deck of cards", "A hospital", "A wedding", "A flower bed"],
+  ["What can you put in a bucket to make it lighter?", "A hole", "Feathers", "Air", "A balloon"],
+  ["What is black when clean and white when dirty?", "A blackboard", "A sheep", "A tyre", "A panda"],
+  ["What has a spine but no bones?", "A book", "A jellyfish", "A worm", "A sofa"],
+  ["What gets thrown out when needed and taken back when not?", "An anchor", "A net bag", "A boomerang", "Rubbish"],
+  ["What has one head, one foot and four legs?", "A bed", "A dog", "A chair", "A monster"],
+  ["What can you keep after giving it to someone?", "Your word", "A gift", "A loan", "A ticket"],
 ];
 const COLOURS = [
   ["RED", "#c81d2b"],
@@ -331,15 +347,7 @@ const COLOURS = [
   ["TURQUOISE", "#22b8b0"],
   ["EMERALD", "#0f8a63"],
 ];
-const VAULT = {
-  WINE: ["WIRE", "WING", "WIND"],
-  STAR: ["STAY", "STIR", "SEAT"],
-  MOON: ["MOOD", "MOAN", "NOON"],
-  LOVE: ["LIVE", "LOAN", "LONE"],
-  WAVE: ["WAVY", "WARE", "WOVE"],
-  RISE: ["RICE", "RIDE", "ROSE"],
-  NEON: ["NOON", "NEAT", "NEWT"],
-};
+const VAULT_WORDS = `WINE WIRE WIND WING STAR STAY STIR SEAT MOON MOOD NOON LOVE LIVE LONE WAVE WARE RISE RIDE ROSE NEON NEAT IDOL SONG SING RING KING GOLD GLOW SNOW SHOW SLOW BLOW LAMP LIMP PINE PILE MILE MILD WILD WILL HALL BALL BELL BEAT BEAR DEAR PEAR PEAL MEAL MEAT HEAT HEART EARTH DREAM CREAM SWEET SWEAT LIGHT NIGHT SIGHT MIGHT RIGHT TIGER TIMER PEARL PETAL METAL MEDAL PIANO PLANT PLANE PLATE SLATE STATE STAGE SHINE SPINE SMILE SMALL STONE STORE STORM OCEAN DANCE LUNAR SOLAR ORBIT MUSIC VOICE QUEEN ROBOT RIVER LEMON MELON MANGO SUGAR HONEY ANGEL DEVIL HOUSE MOUSE HORSE TRAIN BRAIN GRAIN`.split(" ");
 
 const KINDS = [
   ["NewJeans", "aespa", "IVE", "(G)I-DLE", "Red Velvet", "Girls' Generation", "TWICE", "BLACKPINK", "ITZY", "NMIXX", "Wonder Girls", "2NE1", "GFRIEND", "Oh My Girl", "ILLIT", "BABYMONSTER"],
@@ -347,7 +355,71 @@ const KINDS = [
   ["Produce 48", "Girls Planet 999", "Produce 101", "Sixteen", "Idol School", "R U Next?", "I-LAND"],
   ["YG", "SM", "JYP", "HYBE", "Cube", "Starship"],
 ];
+/* group | fandom | company | debut song | debut year */
+const GROUPS = `TWICE|ONCE|JYP|Like Ooh-Ahh|2015
+BLACKPINK|BLINK|YG|BOOMBAYAH|2016
+Red Velvet|ReVeluv|SM|Happiness|2014
+Girls' Generation|SONE|SM|Into the New World|2007
+aespa|MY|SM|Black Mamba|2020
+IVE|DIVE|Starship|ELEVEN|2021
+LE SSERAFIM|FEARNOT|Source Music|FEARLESS|2022
+NewJeans|Bunnies|ADOR|Attention|2022
+ITZY|MIDZY|JYP|DALLA DALLA|2019
+NMIXX|NSWER|JYP|O.O|2022
+MAMAMOO|MooMoo|RBW|Mr. Ambiguous|2014
+GFRIEND|Buddy|Source Music|Glass Bead|2015
+OH MY GIRL|Miracle|WM|CUPID|2015
+STAYC|SWITH|High Up|SO BAD|2020
+Kep1er|Kep1ian|WAKEONE|WA DA DA|2022
+ILLIT|GLLIT|Belift Lab|Magnetic|2024
+KISS OF LIFE|KISSY|S2|Shhh|2023
+2NE1|Blackjack|YG|Fire|2009
+Wonder Girls|Wonderful|JYP|Irony|2007
+(G)I-DLE|Neverland|Cube|LATATA|2018
+Apink|Panda|A Cube|I Don't Know|2011`.split("\n").map((r) => r.split("|"));
+/* question, right answer, wrong answers */
+function girlGroupBank() {
+  const mixed = (list) => [...list].sort(() => Math.random() - 0.5),
+    n = lv(3, 3, 5),
+    wrong = (col, right) => mixed([...new Set(GROUPS.map((g) => g[col]))].filter((x) => x !== right)).slice(0, n),
+    row = (q, col, right) => [q, right, ...wrong(col, right)];
+  const out = [...GG];
+  for (const [name, fans, company, song, year] of GROUPS)
+    out.push(
+      row(`What is ${name}'s fandom called?`, 1, fans),
+      row(`Which group's fandom is called ${fans}?`, 0, name),
+      row(`Which company did ${name} debut under?`, 2, company),
+      row(`What song did ${name} debut with?`, 3, song),
+      row(`Which group debuted with "${song}"?`, 0, name),
+      row(`In what year did ${name} debut?`, 4, year),
+    );
+  for (const a of GROUPS)
+    for (const b of GROUPS)
+      if (+a[4] < +b[4] && +b[4] - +a[4] <= 2) out.push([`Who debuted first: ${a[0]} or ${b[0]}?`, a[0], b[0], "Same year"]);
+  return out;
+}
+/* a missing objekt file falls back to the portrait */
+function portraitFallback(portrait) {
+  document.addEventListener(
+    "error",
+    (e) => {
+      const m = e.target.tagName === "IMG" && e.target.src.match(/assets\/objekts\/.*S(\d+)-/i);
+      if (m) e.target.src = portrait(+m[1]);
+    },
+    true,
+  );
+}
 export function guessGames(H) {
+  let library = {};
+  objektLibrary().then((l) => (library = l));
+  portraitFallback(H.memberImg);
+  /* a random objekt per member, kept for the whole round so redraws don't flicker */
+  const art = (id) => {
+    const list = library[id];
+    if (!list?.length) return H.memberImg(id);
+    const cache = (H.gs().art = H.gs().art || {});
+    return (cache[id] = cache[id] || encodeURI(list[Math.floor(Math.random() * list.length)].src));
+  };
   const { app, ent, esc, shuffle } = H;
   const memberOpts = () => M.map((m) => ({ v: m.id, label: m.n }));
   const stats = (g, p) => {
@@ -469,7 +541,7 @@ export function guessGames(H) {
     };
   }
   const five = (ids) => shuffle(ids).slice(0, 5);
-  const pics = () => five(M.map((m) => m.id)).map((id) => ({ show: { id }, ans: id }));
+  const pics = () => fresh(M.map((m) => m.id), (id) => "face " + id, 5, shuffle).map((id) => ({ show: { id }, ans: id }));
   const info = (a, g) => {
     const x = M[a - 1],
       y = M[g - 1],
@@ -496,17 +568,18 @@ export function guessGames(H) {
   };
   const all = M.map((m) => m.id),
     age = (id) => M[id - 1].d[0] * 10000 + M[id - 1].d[1] * 100 + M[id - 1].d[2];
+  const group = (u) => UNITS[u] || DIMS.find((d) => d[0] === u)[1];
   const unit = make({
     name: "Unit Impostor",
     icon: "🕵️",
     how: "Three members belong to the unit, one does not. Find the impostor.",
     secs: 120,
     rounds: async () =>
-      shuffle(Object.keys(UNITS))
+      shuffle([...Object.keys(UNITS), ...DIMS.map((d) => d[0])])
         .slice(0, 5)
         .map((u) => {
-          const out = shuffle(all.filter((i) => !UNITS[u].includes(i)))[0];
-          return { show: { u, opts: names(shuffle([...shuffle(UNITS[u]).slice(0, lv(3, 3, 5)), out])) }, ans: out };
+          const out = shuffle(all.filter((i) => !group(u).includes(i)))[0];
+          return { show: { u, opts: names(shuffle([...shuffle(group(u)).slice(0, lv(3, 3, 5)), out])) }, ans: out };
         }),
     media: (r) => `<h3>Who is not in ${esc(r.u)}?</h3>`,
   });
@@ -532,12 +605,11 @@ export function guessGames(H) {
       how,
       secs: 210,
       rounds: async () =>
-        shuffle(bank)
-          .slice(0, 10)
+        fresh(typeof bank === "function" ? bank() : bank, (r) => r[0], 10, shuffle)
           .map(([q, ...o]) => {
             /* hard: top up to 6 choices with answers of the same kind */
             const kind = bank === NONSENSE ? bank.map((b) => b[1]) : KINDS.find((k) => k.includes(o[0]));
-            if (lv(false, false, true) && kind)
+            if (lv(false, false, true) && kind && !o.some((x) => q.includes(x)))
               o = [...o, ...shuffle([...new Set(kind)].filter((x) => !o.includes(x))).slice(0, 6 - o.length)];
             const m = shuffle(o);
             return { show: { q, opts: m.map((label, v) => ({ v, label })) }, ans: m.indexOf(o[0]) };
@@ -575,7 +647,7 @@ export function guessGames(H) {
         order = H.arr(g.cfg.order),
         count = Object.keys(p).length;
       const chip = (id) =>
-        `<button class="dim-chip ${gs.pick === id ? "picked" : ""}" data-m="${id}"><img src="${H.memberImg(id)}" alt="" draggable="false"><span>${M[id - 1].n}</span></button>`;
+        `<button class="dim-chip ${gs.pick === id ? "picked" : ""}" data-m="${id}"><img src="${art(id)}" alt="" draggable="false"><span>${M[id - 1].n}</span></button>`;
       return {
         html: `<div class="game-box dim-game"><p class="sub">${count} of 24 placed</p><div class="dim-pool" data-bin="0">${
           order
@@ -639,7 +711,7 @@ export function guessGames(H) {
                 if (!ghost && id && Math.hypot(x - x0, y - y0) > 6) {
                   ghost = document.createElement("img");
                   ghost.className = "dim-ghost";
-                  ghost.src = H.memberImg(id);
+                  ghost.src = art(id);
                   document.body.append(ghost);
                   raf = requestAnimationFrame(scroll);
                 }
@@ -796,7 +868,7 @@ export function guessGames(H) {
       const i = ent(picks(g, H.uid())).length,
         pair = H.arr(g.cfg.pairs)[i];
       return {
-        html: `<div class="game-box">${pair ? `<p class="sub">VOTE ${i + 1} OF 5</p><h3>Who gets the Gravity?</h3><div class="guess-grid few">${pair.map((id) => `<button class="choice" data-v="${id}"><img class="vote-pic" src="${H.memberImg(id)}" alt="">${M[id - 1].n}</button>`).join("")}</div>` : `<h3>Votes are in</h3><p class="sub">Waiting for the others…</p>`}</div>`,
+        html: `<div class="game-box">${pair ? `<p class="sub">VOTE ${i + 1} OF 5</p><h3>Who gets the Gravity?</h3><div class="guess-grid few">${pair.map((id) => `<button class="choice" data-v="${id}"><img class="vote-pic" src="${art(id)}" alt="">${M[id - 1].n}</button>`).join("")}</div>` : `<h3>Votes are in</h3><p class="sub">Waiting for the others…</p>`}</div>`,
         bind() {
           app.querySelectorAll("[data-v]").forEach(
             (b) =>
@@ -911,14 +983,14 @@ export function guessGames(H) {
       name = (id) => M[id - 1].n,
       others = (ids) => shuffle(all.filter((i) => !ids.includes(i))).slice(0, 3);
     const ask = (q, right, wrong) => out.push({ q, o: [right, ...wrong], a: 0 });
-    for (const id of shuffle(all).slice(0, 8)) ask(`Which member is S${id}?`, name(id), others([id]).map(name));
-    for (const id of shuffle(all).slice(0, 8))
+    for (const id of all) ask(`Which member is S${id}?`, name(id), others([id]).map(name));
+    for (const id of all)
       ask(
         `What is ${name(id)}'s S number?`,
         `S${id}`,
         others([id]).map((i) => `S${i}`),
       );
-    for (const id of shuffle(all).slice(0, 6)) {
+    for (const id of all) {
       const right = dimOf(id) - 1;
       ask(
         `Which msnz dimension is ${name(id)} in?`,
@@ -930,6 +1002,49 @@ export function guessGames(H) {
       const id = shuffle(ids)[0];
       ask(`Which of these members is in ${unitName}?`, name(id), others(ids).map(name));
     }
+    const hard = hardQuestions();
+    return lv(false, false, true) ? hard : [...out, ...hard.filter((x) => !/^(Add|How many)/.test(x.q))];
+  };
+  /* Hard: hundreds of questions worked out from the member list */
+  const hardQuestions = () => {
+    const out = [],
+      MONTHS = "January February March April May June July August September October November December".split(" "),
+      date = (m) => `${m.d[2]} ${MONTHS[m.d[1] - 1]} ${m.d[0]}`,
+      born = (m) => m.d[0] * 10000 + m.d[1] * 100 + m.d[2],
+      countries = { KR: "Korea", JP: "Japan", TW: "Taiwan", CN: "China", TH: "Thailand" };
+    const name = (q, m) =>
+      out.push({ q, o: [m.n, ...shuffle(M.filter((x) => x !== m)).slice(0, 3).map((x) => x.n)], a: 0 });
+    const num = (q, n, p = "") => out.push({ q, o: [n, n + 1, n + 2, Math.max(0, n - 1)].map((x) => p + x), a: 0 });
+    const byAge = [...M].sort((a, b) => born(a) - born(b));
+    M.forEach((m) => {
+      if (M.filter((x) => born(x) === born(m)).length === 1) {
+        name(`Who was born on ${date(m)}?`, m);
+        num(`What is the S number of the member born on ${date(m)}?`, m.id, "S");
+      }
+      if (M.filter((x) => x.c === m.c && x.d[0] === m.d[0]).length === 1)
+        name(`Who is the only member from ${countries[m.c]} born in ${m.d[0]}?`, m);
+    });
+    /* "who is in both" puzzles: only pairs with exactly one right answer */
+    const sets = [
+      ...Object.entries(UNITS).map(([n, ids]) => ["unit", n, ids]),
+      ...DIMS.map(([n, ids]) => ["msnz", `the ${n} dimension`, ids]),
+      ...Object.entries(countries).map(([c, n]) => ["from", n, M.filter((m) => m.c === c).map((m) => m.id)]),
+    ];
+    sets.forEach(([kindA, a, idsA], i) =>
+      sets.slice(i + 1).forEach(([kindB, b, idsB]) => {
+        const both = idsA.filter((id) => idsB.includes(id));
+        if (both.length !== 1 || (kindA === kindB && kindA !== "unit")) return;
+        const right = M[both[0] - 1],
+          wrong = [...shuffle(idsA.filter((id) => id !== right.id)), ...shuffle(all.filter((id) => !idsA.includes(id)))]
+            .slice(0, 3)
+            .map((id) => M[id - 1].n);
+        const q =
+          kindB === "from"
+            ? `Who is the only member of ${a} from ${b}?`
+            : `Who is the only member in both ${a} and ${b}?`;
+        out.push({ q, o: [right.n, ...wrong], a: 0 });
+      }),
+    );
     return out;
   };
   return {
@@ -946,7 +1061,7 @@ export function guessGames(H) {
       kind: "next",
       how: "You see the song name and a line. Pick the line that comes after it.",
     }),
-    gg: textGame("Girl Group Quiz", "💃", "K-pop girl group general knowledge.", GG),
+    gg: textGame("Girl Group Quiz", "💃", "K-pop girl group general knowledge.", girlGroupBank),
     nonsense: textGame("Nonsense Quiz", "🤪", "Silly riddles. Think sideways.", NONSENSE),
     vault: make({
       name: "Badge Vault",
@@ -954,8 +1069,13 @@ export function guessGames(H) {
       how: "Each box has a colour and a member. Her S number says which letter of the colour to take. Spell the passcode.",
       secs: 240,
       rounds: async () =>
-        shuffle(Object.keys(VAULT))
-          .slice(0, 4)
+        fresh(
+          /* only words that can be spelled from the colour names */
+          VAULT_WORDS.filter((w) => [...w].every((ch) => COLOURS.some(([n]) => n.includes(ch)))),
+          (w) => "vault " + w,
+          4,
+          shuffle,
+        )
           .map((word) => {
             const boxes = [...word].map((ch) => {
               const c = shuffle(
@@ -965,14 +1085,20 @@ export function guessGames(H) {
               );
               return { n: c[0].n, hex: c[0].hex, id: c[0].id };
             });
-            const words = shuffle([word, ...VAULT[word]]);
+            const words = shuffle([
+              word,
+              /* the three words that look most like the answer */
+              ...shuffle(VAULT_WORDS.filter((w) => w !== word && w.length === word.length))
+                .sort((x, y) => [...y].filter((c, i) => c === word[i]).length - [...x].filter((c, i) => c === word[i]).length)
+                .slice(0, lv(3, 3, 5)),
+            ]);
             return { show: { boxes, opts: words.map((w, i) => ({ v: i, label: w })) }, ans: words.indexOf(word) };
           }),
       media: (r) =>
         `<div class="vault">${H.arr(r.boxes)
           .map(
             (b) =>
-              `<figure><figcaption>${b.n}</figcaption><div style="background:${b.hex}"><img src="${H.memberImg(b.id)}" alt="member"></div></figure>`,
+              `<figure><figcaption>${b.n}</figcaption><div style="background:${b.hex}"><span class="crop"><img src="${art(b.id)}" alt="member"></span></div></figure>`,
           )
           .join("")}</div>`,
     }),
@@ -982,7 +1108,7 @@ export function guessGames(H) {
       how: "Name the member from a close-up. Each wrong guess zooms out.",
       rounds: async () => pics(),
       media: (r, { missed }) =>
-        `<div class="zoom"><img src="${H.memberImg(r.id)}" style="transform:scale(${Math.max(1, lv(3, 6, 10) - missed.length)})" alt="mystery member"></div>`,
+        `<div class="zoom"><img src="${art(r.id)}" style="transform:scale(${Math.max(1, lv(3, 6, 10) - missed.length)})" alt="mystery member"></div>`,
     }),
     info: make({
       name: "Member-dle",
@@ -1002,10 +1128,9 @@ export function guessGames(H) {
         const songs = await loadBsides();
         if (songs.length < 4) throw new Error("Song previews did not load. Check your connection and try again.");
         const ids = [...songs.keys()];
-        return shuffle(ids)
-          .slice(0, 5)
+        return fresh(ids, (i) => "song " + songs[i].title, 5, shuffle)
           .map((right) => {
-            const wrong = shuffle(ids.filter((i) => i !== right)).slice(0, 3);
+            const wrong = shuffle(ids.filter((i) => i !== right)).slice(0, lv(3, 3, 5));
             const opts = shuffle([right, ...wrong]).map((i) => ({ v: i + 1, label: songs[i].title }));
             return { show: { url: songs[right].url, opts }, ans: right + 1 };
           });
@@ -1030,7 +1155,7 @@ export function guessGames(H) {
       secs: 90,
       options: () => M.map((m) => ({ v: m.id, label: "S" + m.id })),
       rounds: async () => pics(),
-      media: (r) => `<div class="zoom"><img src="${H.memberImg(r.id)}" alt="member"></div>`,
+      media: (r) => `<div class="zoom"><img src="${art(r.id)}" alt="member"></div>`,
     }),
   };
 }

@@ -19,7 +19,7 @@ import { candyGame } from "./candy.js";
 import { answerEffect } from "./fx.js";
 import { initExtras, startTiebreak, diceGame } from "./extras.js";
 import { beep } from "./sfx.js";
-import { lv, useRoomLevel, typeBox, bindType, same } from "./level.js";
+import { lv, useRoomLevel, typeBox, bindType, same, fresh } from "./level.js";
 import { updateChat, hideChat } from "./chat.js";
 import "./bgm.js";
 const $ = (s) => document.querySelector(s),
@@ -1728,8 +1728,12 @@ const GAMES = [
       const songs = await loadSongs(),
         music = songs.length >= 4 ? shuffle(songs).slice(0, 3) : [];
       const qs = shuffle([
-        ...shuffle([...QUIZ_POOL, ...G.tripleQuestions()].filter((it) => !lv(false, false, /which of/i.test(it.q))))
-          .slice(0, 15 - music.length)
+        ...fresh(
+          [...QUIZ_POOL, ...G.tripleQuestions()].filter((it) => !lv(false, false, /which of/i.test(it.q))),
+          (it) => it.q,
+          15 - music.length,
+          shuffle,
+        )
           .map((it) => ({ q: it.q, all: it.o, right: it.o[it.a] })),
         ...music.map((x) => ({
           q: "Which title track is this?",

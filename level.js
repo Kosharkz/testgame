@@ -22,3 +22,21 @@ export function bindType(root, gs, key, submit) {
   };
   input.focus();
 }
+
+/* pick n questions this browser hasn't had recently */
+export function fresh(items, keyOf, n, shuffle) {
+  let seen = [];
+  try {
+    seen = JSON.parse(localStorage.getItem("bw_seen")) || [];
+  } catch (e) {}
+  const old = new Set(seen);
+  /* never-seen first, then the ones seen longest ago */
+  const unseen = shuffle(items.filter((x) => !old.has(keyOf(x)))),
+    rest = items.filter((x) => old.has(keyOf(x))).sort((a, b) => seen.indexOf(keyOf(a)) - seen.indexOf(keyOf(b)));
+  const picked = [...unseen, ...rest].slice(0, n),
+    keys = picked.map(keyOf);
+  try {
+    localStorage.setItem("bw_seen", JSON.stringify([...seen.filter((k) => !keys.includes(k)), ...keys].slice(-1500)));
+  } catch (e) {}
+  return shuffle(picked);
+}
